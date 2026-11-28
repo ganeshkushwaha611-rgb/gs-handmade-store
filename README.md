@@ -1,0 +1,1 @@
+# gs-handmade-store
