@@ -83,10 +83,11 @@ footer{text-align:center;background:#392923;color:#fff;padding:25px;margin-top:3
 
 <div id="loginModal" class="hidden" style="position:fixed;inset:0;background:#0009;z-index:10;display:flex;align-items:center;justify-content:center;padding:16px">
  <div class="panel" style="width:min(420px,100%)">
-  <h2>Phone Login</h2><p class="muted">Customer और Admin दोनों phone OTP से login कर सकते हैं।</p>
-  <label>Mobile number</label><input id="phone" type="tel" placeholder="+91 9876543210">
-  <div id="recaptcha-container"></div><button onclick="sendOTP()">Send OTP</button>
-  <div id="otpArea" class="hidden"><label>Enter OTP</label><input id="otp" inputmode="numeric" placeholder="6-digit OTP"><button onclick="verifyOTP()">Verify & Login</button></div>
+  <h2 id="loginTitle">Login to GS Handmade</h2><p class="muted">Customer aur Admin dono Email/User ID + Password se login karein.</p>
+  <label>Email / User ID</label><input id="email" type="email" autocomplete="username" placeholder="Enter your email">
+  <label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Enter password">
+  <button id="authAction" onclick="loginUser()">Login</button>
+  <button class="secondary" id="authSwitch" onclick="toggleAuthMode()">Create Customer Account</button>
   <button class="secondary" onclick="closeLogin()">Close</button><p id="loginMsg" class="muted"></p>
  </div>
 </div>
@@ -94,7 +95,7 @@ footer{text-align:center;background:#392923;color:#fff;padding:25px;margin-top:3
 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
-import {getAuth, RecaptchaVerifier, signInWithPhoneNumber, onAuthStateChanged, signOut} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+import {getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {getFirestore, collection, addDoc, getDocs, doc, updateDoc, deleteDoc, query, orderBy, serverTimestamp} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 import {getStorage, ref, uploadBytes, getDownloadURL, deleteObject} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-storage.js";
 
@@ -108,34 +109,38 @@ const firebaseConfig = {
  measurementId:"G-N2ES63XYMW"
 };
 const app=initializeApp(firebaseConfig), auth=getAuth(app), db=getFirestore(app), storage=getStorage(app);
-const ADMIN_PHONES=["+917049251487"]; // Add the second admin phone here in international format.
+const ADMIN_EMAILS=["admin@gshandmade.com"]; // Create this exact admin account in Firebase Authentication.
 const WA_NUMBER="917049251487";
-let confirmation=null, captcha=null, currentUser=null, isAdmin=false, products=[], cart=[];
+let currentUser=null, isAdmin=false, authMode="login", products=[], cart=[];
 
 const $=id=>document.getElementById(id);
 function status(msg){$("status").style.display="block";$("status").textContent=msg;setTimeout(()=>$("status").style.display="none",5000)}
 function money(n){return "₹"+Number(n||0).toLocaleString("en-IN")}
 window.openLogin=()=>{$("loginModal").classList.remove("hidden");$("loginModal").style.display="flex";$("loginMsg").textContent=""};
 window.closeLogin=()=>{$("loginModal").classList.add("hidden");$("loginModal").style.display="none"};
-window.sendOTP=async()=>{
+window.toggleAuthMode=()=>{
+ authMode=authMode==="login"?"signup":"login";
+ $("loginTitle").textContent=authMode==="login"?"Login to GS Handmade":"Create Customer Account";
+ $("authAction").textContent=authMode==="login"?"Login":"Create Account";
+ $("authSwitch").textContent=authMode==="login"?"Create Customer Account":"Back to Login";
+ $("password").autocomplete=authMode==="login"?"current-password":"new-password";
+ $("loginMsg").textContent="";
+};
+window.loginUser=async()=>{
  try{
-  const phone=$("phone").value.trim();
-  if(!/^\+\d{10,15}$/.test(phone)) throw new Error("Number country code ke saath likhein, jaise +919876543210");
-  if(!captcha) captcha=new RecaptchaVerifier(auth,"recaptcha-container",{size:"normal"});
-  confirmation=await signInWithPhoneNumber(auth,phone,captcha);
-  $("otpArea").classList.remove("hidden");$("loginMsg").textContent="OTP sent. SMS check karein.";
- }catch(e){$("loginMsg").textContent=e.message; if(captcha){try{await captcha.clear()}catch{} captcha=null}}
+  const email=$("email").value.trim().toLowerCase(),password=$("password").value;
+  if(!email||!password)throw new Error("Email aur password dono bharein.");
+  if(password.length<6)throw new Error("Password kam se kam 6 characters ka hona chahiye.");
+  if(authMode==="signup"){await createUserWithEmailAndPassword(auth,email,password);status("Customer account created.");}
+  else{await signInWithEmailAndPassword(auth,email,password);status("Login successful.");}
+  closeLogin();
+ }catch(e){$("loginMsg").textContent=e.message}
 };
-window.verifyOTP=async()=>{
- try{if(!confirmation)throw new Error("Pehle OTP bhejein.");await confirmation.confirm($("otp").value.trim());closeLogin();status("Login successful.");}
- catch(e){$("loginMsg").textContent="OTP verify nahi hua: "+e.message}
-};
-window.logout=async()=>{await signOut(auth);status("Logged out.")};
 onAuthStateChanged(auth,async user=>{
- currentUser=user;isAdmin=!!(user&&ADMIN_PHONES.includes(user.phoneNumber));
+ currentUser=user;isAdmin=!!(user&&ADMIN_EMAILS.includes((user.email||"").toLowerCase()));
  $("loginTop").textContent=user?(isAdmin?"Admin Account":"My Account"):"Login";
  $("admin").classList.toggle("hidden",!isAdmin);
- if(isAdmin){$("adminPhone").textContent=user.phoneNumber;await loadAdminProducts();}
+ if(isAdmin){$("adminPhone").textContent=user.email;await loadAdminProducts();}
 });
 async function loadProducts(){
  try{
@@ -154,12 +159,12 @@ window.placeOrder=async()=>{
  if(!cart.length)return status("Cart mein pehle product add karein.");
  const name=$("custName").value.trim(),address=$("custAddress").value.trim();
  if(!name||!address)return status("Name aur complete delivery address bharein.");
- if(!currentUser){openLogin();return status("Order save karne ke liye phone OTP login zaroori hai.");}
+ if(!currentUser){openLogin();return status("Order place karne ke liye email/password se login karein.");}
  const total=cart.reduce((s,p)=>s+Number(p.price||0),0),items=cart.map(p=>({productId:p.id,name:p.name,price:Number(p.price)}));
  try{
-  const order={customerId:currentUser.uid,customerPhone:currentUser.phoneNumber,name,address,items,total,status:"New",createdAt:serverTimestamp()};
+  const order={customerId:currentUser.uid,customerEmail:currentUser.email||"",name,address,items,total,status:"New",createdAt:serverTimestamp()};
   await addDoc(collection(db,"orders"),order);
-  const msg=`Hello GS Handmade!%0AName: ${encodeURIComponent(name)}%0APhone: ${encodeURIComponent(currentUser.phoneNumber||"")}%0AAddress: ${encodeURIComponent(address)}%0AItems: ${encodeURIComponent(items.map(x=>x.name+" - "+money(x.price)).join(", "))}%0ATotal: ${encodeURIComponent(money(total))}`;
+  const msg=`Hello GS Handmade!%0AName: ${encodeURIComponent(name)}%0AEmail: ${encodeURIComponent(currentUser.email||"")}%0AAddress: ${encodeURIComponent(address)}%0AItems: ${encodeURIComponent(items.map(x=>x.name+" - "+money(x.price)).join(", "))}%0ATotal: ${encodeURIComponent(money(total))}`;
   window.open(`https://wa.me/${WA_NUMBER}?text=${msg}`,"_blank");cart=[];renderCart();status("Order saved. WhatsApp confirmation opened.");
  }catch(e){status("Order save nahi hua: "+e.message)}
 };
@@ -183,7 +188,7 @@ window.resetProductForm=()=>{$("editId").value="";$("pName").value="";$("pPrice"
 async function loadAdminProducts(){await loadProducts();$("adminProducts").innerHTML=products.map(p=>`<div class="card"><b>${esc(p.name)}</b><p>${money(p.price)}</p><button class="secondary" onclick="editProduct('${p.id}')">Edit</button> <button class="danger" onclick="deleteProduct('${p.id}')">Delete</button></div>`).join("")}
 async function loadOrders(){
  try{const snap=await getDocs(query(collection(db,"orders"),orderBy("createdAt","desc")));const rows=snap.docs.map(d=>({id:d.id,...d.data()}));
- $("ordersList").innerHTML=rows.length?rows.map(o=>`<div class="orderline"><b>${esc(o.name||"Customer")} — ${money(o.total)}</b><p>${esc(o.customerPhone||"")}<br>${esc(o.address||"")}<br>Items: ${(o.items||[]).map(i=>esc(i.name)).join(", ")}<br>Status: ${esc(o.status||"New")}</p><select id="st-${o.id}"><option>New</option><option>Confirmed</option><option>Shipped</option><option>Delivered</option><option>Cancelled</option></select><button onclick="updateOrderStatus('${o.id}')">Update status</button></div>`).join(""):"No orders yet.";
+ $("ordersList").innerHTML=rows.length?rows.map(o=>`<div class="orderline"><b>${esc(o.name||"Customer")} — ${money(o.total)}</b><p>${esc(o.customerEmail||"")}<br>${esc(o.address||"")}<br>Items: ${(o.items||[]).map(i=>esc(i.name)).join(", ")}<br>Status: ${esc(o.status||"New")}</p><select id="st-${o.id}"><option>New</option><option>Confirmed</option><option>Shipped</option><option>Delivered</option><option>Cancelled</option></select><button onclick="updateOrderStatus('${o.id}')">Update status</button></div>`).join(""):"No orders yet.";
  }catch(e){$("ordersList").textContent="Orders load error: "+e.message}
 }
 window.updateOrderStatus=async id=>{try{await updateDoc(doc(db,"orders",id),{status:$("st-"+id).value});status("Order status updated.");await loadOrders()}catch(e){status(e.message)}};
