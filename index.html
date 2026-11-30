@@ -98,7 +98,7 @@ footer{text-align:center;background:#392923;color:#fff;padding:25px;margin-top:3
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
 import {getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
-import {getFirestore, collection, addDoc, getDocs, doc, updateDoc, deleteDoc, query, orderBy, serverTimestamp} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+import {getFirestore, collection, addDoc, getDocs, doc, updateDoc, deleteDoc, query, where, orderBy, serverTimestamp} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 import {getStorage, ref, uploadBytes, getDownloadURL, deleteObject} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-storage.js";
 
 const firebaseConfig = {
@@ -207,7 +207,7 @@ window.placeOrder=async()=>{
   window.open(`https://wa.me/${WA_NUMBER}?text=${msg}`,"_blank");cart=[];localStorage.removeItem("gs_cart");renderCart();status("Order saved. WhatsApp confirmation opened.");
  }catch(e){status("Order save nahi hua: "+e.message)}
 };
-window.showMyOrders=async()=>{if(!currentUser){openLogin();status("Order history dekhne ke liye login karein.");return;}$("myOrders").classList.remove("hidden");$("myOrdersList").textContent="Loading...";try{const snap=await getDocs(collection(db,"orders"));const rows=snap.docs.map(d=>({id:d.id,...d.data()})).filter(o=>o.customerId===currentUser.uid).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));$("myOrdersList").innerHTML=rows.length?rows.map(o=>`<div class="orderline"><b>${esc((o.items||[]).map(i=>i.name).join(", "))} — ${money(o.total)}</b><p>Status: ${esc(o.status||"New")}<br>Order date: ${o.createdAt?.toDate?o.createdAt.toDate().toLocaleString("en-IN"):"Just placed"}</p></div>`).join(""):"You have not placed any orders yet.";}catch(e){$("myOrdersList").textContent="Order history error: "+e.message;}document.getElementById("myOrders").scrollIntoView({behavior:"smooth"});};
+window.showMyOrders=async()=>{if(!currentUser){openLogin();status("Order history dekhne ke liye login karein.");return;}$("myOrders").classList.remove("hidden");$("myOrdersList").textContent="Loading...";try{const snap=await getDocs(query(collection(db,"orders"),where("customerId","==",currentUser.uid)));const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));$("myOrdersList").innerHTML=rows.length?rows.map(o=>`<div class="orderline"><b>${esc((o.items||[]).map(i=>i.name).join(", "))} — ${money(o.total)}</b><p>Status: ${esc(o.status||"New")}<br>Order date: ${o.createdAt?.toDate?o.createdAt.toDate().toLocaleString("en-IN"):"Just placed"}</p></div>`).join(""):"You have not placed any orders yet.";}catch(e){$("myOrdersList").textContent="Order history error: "+e.message;}document.getElementById("myOrders").scrollIntoView({behavior:"smooth"});};
 window.showAdminTab=tab=>{
  $("manageTab").classList.toggle("hidden",tab!=="manage");
  $("ordersTab").classList.toggle("hidden",tab!=="orders");
@@ -240,7 +240,7 @@ window.resetProductForm=()=>{$("editId").value="";$("pName").value="";$("pPrice"
 async function loadAdminProducts(){await loadProducts();$("adminProducts").innerHTML=products.map(p=>`<div class="card"><b>${esc(p.name)}</b><p>${money(p.price)}</p><button class="secondary" onclick="editProduct('${p.id}')">Edit</button> <button class="danger" onclick="deleteProduct('${p.id}')">Delete</button></div>`).join("")}
 async function loadOrders(){
  try{const snap=await getDocs(query(collection(db,"orders"),orderBy("createdAt","desc")));const rows=snap.docs.map(d=>({id:d.id,...d.data()}));
- $("ordersList").innerHTML=rows.length?rows.map(o=>`<div class="orderline"><b>${esc(o.name||"Customer")} — ${money(o.total)}</b><p>${esc(o.customerEmail||"")}<br>${esc(o.address||"")}<br>Items: ${(o.items||[]).map(i=>esc(i.name)).join(", ")}<br>Status: ${esc(o.status||"New")}</p><select id="st-${o.id}"><option>New</option><option>Confirmed</option><option>Shipped</option><option>Delivered</option><option>Cancelled</option></select><button onclick="updateOrderStatus('${o.id}')">Update status</button></div>`).join(""):"No orders yet.";
+ $("ordersList").innerHTML=rows.length?rows.map(o=>`<div class="orderline"><b>${esc(o.name||"Customer")} — ${money(o.total)}</b><p>${esc(o.customerEmail||"")}<br>${esc(o.address||"")}<br>Items: ${(o.items||[]).map(i=>esc(i.name)).join(", ")}<br>Status: ${esc(o.status||"New")}</p><select id="st-${o.id}"><option ${o.status==="New"?"selected":""}>New</option><option ${o.status==="Confirmed"?"selected":""}>Confirmed</option><option ${o.status==="Shipped"?"selected":""}>Shipped</option><option ${o.status==="Delivered"?"selected":""}>Delivered</option><option ${o.status==="Cancelled"?"selected":""}>Cancelled</option></select><button onclick="updateOrderStatus('${o.id}')">Update status</button></div>`).join(""):"No orders yet.";
  }catch(e){$("ordersList").textContent="Orders load error: "+e.message}
 }
 window.updateOrderStatus=async id=>{try{await updateDoc(doc(db,"orders",id),{status:$("st-"+id).value});status("Order status updated.");await loadOrders()}catch(e){status(e.message)}};
