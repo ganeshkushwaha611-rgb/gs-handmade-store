@@ -24,6 +24,7 @@ label{font-weight:700;font-size:14px}.row{display:flex;gap:10px;flex-wrap:wrap}.
 .product-actions{display:flex;gap:8px;margin-top:10px}.product-actions button{flex:1}
 .cartline,.orderline{border-bottom:1px solid var(--line);padding:10px 0}
 footer{text-align:center;background:#392923;color:#fff;padding:25px;margin-top:35px}
+#adminDashboard{max-width:1100px;margin:24px auto;padding:22px 16px}#adminDashboard .panel{margin-bottom:16px}#adminDashboard .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}#adminDashboard .admin-item{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}#adminDashboard .admin-item button{margin:4px 4px 0 0}
 #status{padding:10px;border-radius:8px;background:#fff0d8;margin:10px 0;display:none}
 @media(max-width:560px){header{align-items:flex-start;flex-direction:column}nav{gap:12px}.hero{padding:32px 12px}}
 
@@ -52,12 +53,12 @@ footer{background:#2e2029}
 </style>
 </head>
 <body>
-<header>
+<header id="siteHeader">
  <div class="logo">GS Handmade ❤️</div>
- <nav><a href="#home">Home</a><a href="#products">Products</a><a href="#cart">Cart</a><a href="#myOrders" onclick="showMyOrders()">My Orders</a><a href="#about">About</a><a href="#contact">Contact</a></nav>
+ <nav id="customerNav"><a href="#home">Home</a><a href="#products">Products</a><a href="#cart">Cart</a><a href="#myOrders" onclick="showMyOrders()">My Orders</a><a href="#about">About</a><a href="#contact">Contact</a></nav>
  <button id="loginTop" onclick="openLogin()">Login</button>
 </header>
-<main>
+<main id="customerMain">
  <div id="status"></div>
  <section class="hero" id="home">
   <p style="color:#c51f66;font-weight:800;letter-spacing:1.5px">MADE WITH LOVE · MADE FOR YOU</p><h1>Little things,<br>made special. ❤️</h1><p><b>Handcrafted gifts and unique creations</b></p><p>आपके लिए खास handmade products — हर creation में प्यार और मेहनत।</p><a class="btn" href="#products">SHOP NOW →</a>
@@ -88,6 +89,8 @@ footer{background:#2e2029}
 
 </main>
 
+<main id="adminDashboard" class="hidden"><section class="panel"><div class="row" style="align-items:center"><div><h1>Admin Dashboard</h1><p id="adminSigned" class="muted"></p></div><button id="adminLogout" class="secondary">Logout</button></div><div class="tabs"><button id="adminProductsTab">Manage Products</button><button id="adminOrdersTab" class="secondary">Customer Orders</button></div><div id="adminNotice" class="panel hidden" role="status"></div></section><section id="adminProductsView" class="panel"><h2>Add / Update Product</h2><input id="adminEditId" type="hidden"><label>Product name</label><input id="adminPName" placeholder="Handmade keychain"><label>Price (₹)</label><input id="adminPPrice" type="number" min="1" placeholder="199"><label>Description</label><textarea id="adminPDesc" rows="3" placeholder="Product details"></textarea><label>Product photo</label><input id="adminPImage" type="file" accept="image/*"><div class="progress" style="height:8px;background:#f5e6ed;border-radius:10px;overflow:hidden"><span id="adminUploadBar" style="height:100%;display:block;width:0;background:#d62972"></span></div><p id="adminUploadStatus" class="muted" aria-live="polite"></p><button id="adminSaveProduct">Save Product</button> <button id="adminClearProduct" class="secondary">Clear</button><h2>Live Products</h2><div id="adminProductList" class="grid"></div></section><section id="adminOrdersView" class="panel hidden"><h2>Customer Orders</h2><div id="adminOrdersList">Loading orders...</div></section></main>
+
 <div id="loginModal" class="hidden" style="position:fixed;inset:0;background:#0009;z-index:10;display:flex;align-items:center;justify-content:center;padding:16px">
  <div class="panel" style="width:min(420px,100%)">
   <h2 id="loginTitle">Login to GS Handmade</h2><p class="muted">Apne account se login karein ya naya customer account banayein.</p>
@@ -98,7 +101,7 @@ footer{background:#2e2029}
   <button class="secondary" onclick="closeLogin()">Close</button><p id="loginMsg" class="muted"></p>
  </div>
 </div>
-<footer><h3>GS Handmade ❤️</h3><p>Made with Love | Handmade with Care</p><p>© 2026 GS Handmade. All Rights Reserved.</p></footer>
+<footer id="siteFooter"><h3>GS Handmade ❤️</h3><p>Made with Love | Handmade with Care</p><p>© 2026 GS Handmade. All Rights Reserved.</p></footer>
 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
@@ -145,7 +148,7 @@ window.loginUser=async()=>{
   action.disabled=true;
   action.textContent=authMode==="signup"?"Creating account...":"Logging in...";
   message.textContent="";
-  if(ADMIN_EMAILS.includes(email))throw new Error("Admin login customer website par nahi hota. Admin ke liye /admin.html kholein.");
+  if(authMode==="signup"&&ADMIN_EMAILS.includes(email))throw new Error("Admin email se customer account nahi banaya ja sakta.");
   if(authMode==="signup"){
    await createUserWithEmailAndPassword(auth,email,password);
    status("Customer account created successfully.");
@@ -181,9 +184,15 @@ window.logout=async()=>{
  }
 };
 onAuthStateChanged(auth,async user=>{
- if(user&&ADMIN_EMAILS.includes((user.email||"").toLowerCase())){await signOut(auth);status("Admin account ke liye /admin.html use karein.");return;}
  currentUser=user;
+ isAdmin=!!(user&&ADMIN_EMAILS.includes((user.email||"").toLowerCase()));
+ $("adminDashboard").classList.toggle("hidden",!isAdmin);
+ $("customerMain").classList.toggle("hidden",isAdmin);
+ $("customerNav").classList.toggle("hidden",isAdmin);
+ $("loginTop").classList.toggle("hidden",isAdmin);
+ $("siteFooter").classList.toggle("hidden",isAdmin);
  $("loginTop").textContent=user?"My Account":"Login";
+ if(isAdmin){$("adminSigned").textContent="Signed in: "+user.email;await loadAdminProducts();}
 });
 async function loadProducts(){
  try{
@@ -218,6 +227,75 @@ window.placeOrder=async()=>{
  }catch(e){status("Order save nahi hua: "+e.message)}
 };
 window.showMyOrders=async()=>{if(!currentUser){openLogin();status("Order history dekhne ke liye login karein.");return;}$("myOrders").classList.remove("hidden");$("myOrdersList").textContent="Loading...";try{const snap=await getDocs(query(collection(db,"orders"),where("customerId","==",currentUser.uid)));const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));$("myOrdersList").innerHTML=rows.length?rows.map(o=>`<div class="orderline"><b>${esc((o.items||[]).map(i=>i.name).join(", "))} — ${money(o.total)}</b><p>Status: ${esc(o.status||"New")}<br>Order date: ${o.createdAt?.toDate?o.createdAt.toDate().toLocaleString("en-IN"):"Just placed"}</p></div>`).join(""):"You have not placed any orders yet.";}catch(e){$("myOrdersList").textContent="Order history error: "+e.message;}document.getElementById("myOrders").scrollIntoView({behavior:"smooth"});};
+
+const adminProducts=[];
+function adminNotice(msg){$("adminNotice").textContent=msg;$("adminNotice").classList.remove("hidden");}
+async function loadAdminProducts(){
+ try{
+  const snap=await getDocs(collection(db,"products"));
+  adminProducts.splice(0,adminProducts.length,...snap.docs.map(d=>({id:d.id,...d.data()})));
+  $("adminProductList").innerHTML=adminProducts.map(p=>`<article class="admin-item"><b>${esc(p.name)}</b><p>${money(p.price)}</p><p class="muted">${esc(p.description||"")}</p><button class="secondary" data-admin-edit="${p.id}">Edit</button><button class="danger" data-admin-delete="${p.id}">Delete</button></article>`).join("")||"<p class='muted'>No products added yet.</p>";
+ }catch(e){adminNotice("Products load error: "+e.message);}
+}
+function clearAdminProduct(){$("adminEditId").value="";$("adminPName").value="";$("adminPPrice").value="";$("adminPDesc").value="";$("adminPImage").value="";$("adminUploadBar").style.width="0%";}
+async function compressAdminImage(file){
+ if(!("createImageBitmap" in window))throw Error("Please update Chrome to upload product photos.");
+ const bitmap=await createImageBitmap(file),scale=Math.min(1,1200/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement("canvas");
+ canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+ const ctx=canvas.getContext("2d");if(!ctx)throw Error("Image processing is not supported on this device.");
+ ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+ return await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error("Image compression failed.")),"image/webp",.72));
+}
+$("adminProductList").addEventListener("click",async e=>{
+ const edit=e.target.dataset.adminEdit,del=e.target.dataset.adminDelete;
+ if(edit){const p=adminProducts.find(x=>x.id===edit);if(!p)return;$("adminEditId").value=p.id;$("adminPName").value=p.name||"";$("adminPPrice").value=p.price||"";$("adminPDesc").value=p.description||"";$("adminUploadStatus").textContent="Editing product. Select a new photo only if you want to replace it.";window.scrollTo({top:0,behavior:"smooth"});}
+ if(del&&confirm("Delete this product from the store?")){try{await deleteDoc(doc(db,"products",del));await loadAdminProducts();await loadProducts();adminNotice("Product deleted from store.");}catch(err){adminNotice("Delete error: "+err.message);}}
+});
+$("adminSaveProduct").onclick=async()=>{
+ if(!isAdmin)return;
+ const id=$("adminEditId").value,name=$("adminPName").value.trim(),price=Number($("adminPPrice").value),description=$("adminPDesc").value.trim(),file=$("adminPImage").files[0],btn=$("adminSaveProduct");
+ if(!name||!Number.isFinite(price)||price<1){$("adminUploadStatus").textContent="Product name aur valid price required.";return;}
+ if(!id&&!file){$("adminUploadStatus").textContent="New product ke liye photo select karein.";return;}
+ btn.disabled=true;$("adminUploadBar").style.width="0%";$("adminUploadStatus").textContent="Preparing product photo...";
+ try{
+  const data={name,price,description,updatedAt:serverTimestamp()};
+  if(file){
+   if(!file.type.startsWith("image/")||file.size>12*1024*1024)throw Error("Valid image select karein (maximum 12 MB).");
+   const blob=await compressAdminImage(file);
+   if(blob.size>=5*1024*1024)throw Error("Compressed photo 5 MB se badi hai. Smaller photo select karein.");
+   const path="products/"+Date.now()+"-"+Math.random().toString(36).slice(2,8)+".webp";
+   const task=uploadBytesResumable(ref(storage,path),blob,{contentType:"image/webp"});
+   $("adminUploadStatus").textContent="Uploading 0%";
+   await new Promise((resolve,reject)=>{
+    const timeout=setTimeout(()=>{task.cancel();reject(Error("Upload timed out. Network check karke dobara try karein."));},60000);
+    task.on("state_changed",snap=>{const pct=Math.round(100*snap.bytesTransferred/snap.totalBytes);$("adminUploadBar").style.width=pct+"%";$("adminUploadStatus").textContent="Uploading "+pct+"%";},err=>{clearTimeout(timeout);reject(err);},()=>{clearTimeout(timeout);resolve();});
+   });
+   data.imageUrl=await getDownloadURL(task.snapshot.ref);
+  }
+  if(id)await updateDoc(doc(db,"products",id),data);
+  else{data.createdAt=serverTimestamp();await addDoc(collection(db,"products"),data);}
+  clearAdminProduct();await Promise.all([loadAdminProducts(),loadProducts()]);
+  $("adminUploadStatus").textContent="Product saved successfully.";adminNotice("Product live catalogue mein save ho gaya.");
+ }catch(e){$("adminUploadStatus").textContent="Save error: "+(e.code?e.code+" — ":"")+e.message;console.error("Product upload failed",e);}
+ finally{btn.disabled=false;}
+};
+$("adminClearProduct").onclick=clearAdminProduct;
+$("adminLogout").onclick=async()=>{await signOut(auth);status("Admin logged out.");};
+$("adminProductsTab").onclick=()=>{$("adminProductsView").classList.remove("hidden");$("adminOrdersView").classList.add("hidden");};
+$("adminOrdersTab").onclick=async()=>{$("adminProductsView").classList.add("hidden");$("adminOrdersView").classList.remove("hidden");await loadAdminOrders();};
+async function loadAdminOrders(){
+ try{
+  const snap=await getDocs(query(collection(db,"orders"),orderBy("createdAt","desc")));
+  const rows=snap.docs.map(d=>({id:d.id,...d.data()}));
+  $("adminOrdersList").innerHTML=rows.map(o=>`<div class="orderline"><b>${esc(o.name)} — ${money(o.total)}</b><p>${esc(o.customerEmail)}<br>${esc(o.address)}<br>Items: ${(o.items||[]).map(i=>esc(i.name)).join(", ")}<br>Status: ${esc(o.status||"New")}</p><select id="adminStatus-${o.id}"><option>New</option><option>Confirmed</option><option>Shipped</option><option>Delivered</option><option>Cancelled</option></select> <button data-admin-order="${o.id}">Update status</button></div>`).join("")||"No orders yet.";
+ }catch(e){$("adminOrdersList").textContent="Orders error: "+e.message;}
+}
+$("adminOrdersList").addEventListener("click",async e=>{
+ const id=e.target.dataset.adminOrder;if(!id||!isAdmin)return;
+ try{await updateDoc(doc(db,"orders",id),{status:$("adminStatus-"+id).value});adminNotice("Order status updated.");await loadAdminOrders();}
+ catch(err){adminNotice("Order update error: "+err.message);}
+});
+
 await loadProducts();renderCart();
 </script>
 </body>
