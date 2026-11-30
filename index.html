@@ -378,7 +378,36 @@ $("adminOrdersList").addEventListener("click",async e=>{
 window.showWallet=async function(){if(!currentUser){openLogin();status("Wallet dekhne ke liye login karein.");return;}window.showCustomerSection("wallet");$("walletUid").textContent="Customer UID (admin credit ke liye): "+currentUser.uid;$("walletHistory").textContent="Loading wallet...";try{const ref=doc(db,"wallets",currentUser.uid);const snap=await getDoc(ref);const bal=snap.exists()?Number(snap.data().balance||0):0;$("walletBalance").textContent="Available Store Credit: "+money(bal);const tx=await getDocs(query(collection(db,"walletTransactions"),where("customerId","==",currentUser.uid)));const rows=tx.docs.map(d=>d.data()).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));$("walletHistory").innerHTML=rows.length?rows.map(t=>"<div class=orderline><b>+"+money(t.amount)+"</b><p>"+esc(t.reason||"Store credit")+"</p></div>").join(""):"No wallet credits yet.";}catch(e){$("walletHistory").textContent="Wallet load error: "+e.message;}};
 $("walletCreditButton").onclick=async function(){if(!isAdmin)return;const uid=$("walletCustomerUid").value.trim(),amount=Number($("walletCreditAmount").value),reason=$("walletCreditReason").value.trim();if(!uid||!Number.isFinite(amount)||amount<=0||!reason){$("walletAdminMsg").textContent="UID, amount aur reason bharein.";return;}const btn=$("walletCreditButton");btn.disabled=true;try{const walletRef=doc(db,"wallets",uid),ledgerRef=doc(collection(db,"walletTransactions"));await runTransaction(db,async tx=>{const snap=await tx.get(walletRef);const old=snap.exists()?Number(snap.data().balance||0):0;tx.set(walletRef,{customerId:uid,balance:old+amount,updatedAt:serverTimestamp()},{merge:true});tx.set(ledgerRef,{customerId:uid,amount:amount,reason:reason,createdAt:serverTimestamp(),createdBy:currentUser.uid});});$("walletAdminMsg").textContent="Wallet credit added successfully.";$("walletCustomerUid").value="";$("walletCreditAmount").value="";$("walletCreditReason").value="";}catch(e){$("walletAdminMsg").textContent="Credit failed: "+e.message;}finally{btn.disabled=false;}};
 window.openFeedback=async productId=>{if(!currentUser){openLogin();status("Rating dene ke liye login karein.");return;}const raw=prompt("Rating 1 se 5 stars tak dein");if(raw===null)return;const rating=Number(raw);if(!Number.isInteger(rating)||rating<1||rating>5){status("1 se 5 ke beech rating dein.");return;}const comment=prompt("Apna feedback likhein (optional)")||"";try{await addDoc(collection(db,"reviews"),{productId,rating,comment:comment.slice(0,1000),customerId:currentUser.uid,customerEmail:currentUser.email||"",createdAt:serverTimestamp()});status("Thank you! Feedback submit ho gaya.");await loadProductReviews(productId);}catch(e){status("Feedback save error: "+e.message);}};
-async function loadProductReviews(productId){try{const snap=await getDocs(query(collection(db,"reviews"),where("productId","==",productId)));const rows=snap.docs.map(d=>d.data()).sort((x,y)=>{const tx=x.createdAt&&x.createdAt.toMillis?x.createdAt.toMillis():0;const ty=y.createdAt&&y.createdAt.toMillis?y.createdAt.toMillis():0;return ty-tx;});const avg=rows.length?rows.reduce((a,r)=>a+Number(r.rating||0),0)/rows.length:0;const a=$("rating-"+productId),detail=$("detail-rating-"+productId),b=$("reviews-"+productId),detailList=$("detail-reviews-"+productId);const summary=rows.length?"★ "+avg.toFixed(1)+"/5 · "+rows.length+" customer rating"+(rows.length===1?"":"s"):"No ratings yet";if(a)a.textContent=summary;if(detail)detail.textContent=summary;const reviewHtml=rows.length?rows.map(r=>{const n=Math.max(0,Math.min(5,Number(r.rating)||0));const stars="★".repeat(n)+"☆".repeat(5-n);const comment=String(r.comment||"").trim();return "<div class='orderline' style='margin:10px 0;padding:12px;border:1px solid var(--border,#ddd);border-radius:10px'><b style='color:#d99a00'>"+stars+"</b><div class='muted' style='font-size:12px;margin:4px 0'>Customer review</div>"+(comment?"<p style='margin:6px 0'>"+esc(comment)+"</p>":"<p class='muted' style='margin:6px 0'>Rated this product</p>")+"</div>";}).join(""):"<p class='muted'>Be the first to review this product.</p>";if(b)b.innerHTML=reviewHtml;if(detailList)detailList.innerHTML=reviewHtml;}catch(e){console.warn("Ratings unavailable",e);const b=$("detail-reviews-"+productId);if(b)b.textContent="Customer reviews could not be loaded.";}}
+async function loadProductReviews(productId){
+ const targets=()=>[$("reviews-"+productId),$("detail-reviews-"+productId)].filter(Boolean);
+ const show=(html)=>targets().forEach(el=>el.innerHTML=html);
+ show("<span class='muted'>Loading customer feedback...</span>");
+ try{
+  // Read the public reviews collection and filter locally to avoid query/index issues.
+  const snap=await getDocs(collection(db,"reviews"));
+  const rows=snap.docs.map(d=>d.data()).filter(r=>String(r.productId)===String(productId)).sort((x,y)=>{
+   const tx=x.createdAt&&x.createdAt.toMillis?x.createdAt.toMillis():0;
+   const ty=y.createdAt&&y.createdAt.toMillis?y.createdAt.toMillis():0;
+   return ty-tx;
+  });
+  const avg=rows.length?rows.reduce((a,r)=>a+Number(r.rating||0),0)/rows.length:0;
+  const summary=rows.length?"★ "+avg.toFixed(1)+"/5 · "+rows.length+" customer rating"+(rows.length===1?"":"s"):"No ratings yet";
+  const rating=$("rating-"+productId),detailRating=$("detail-rating-"+productId);
+  if(rating)rating.textContent=summary;
+  if(detailRating)detailRating.textContent=summary;
+  const reviewHtml=rows.length?rows.map(r=>{
+   const n=Math.max(0,Math.min(5,Number(r.rating)||0));
+   const stars="★".repeat(n)+"☆".repeat(5-n);
+   const comment=String(r.comment||"").trim();
+   return "<div class='orderline' style='margin:10px 0;padding:12px;border:1px solid var(--border,#ddd);border-radius:10px'><b style='color:#d99a00'>"+stars+"</b><div class='muted' style='font-size:12px;margin:4px 0'>Customer review</div>"+(comment?"<p style='margin:6px 0'>"+esc(comment)+"</p>":"<p class='muted' style='margin:6px 0'>Rated this product</p>")+"</div>";
+  }).join(""):"<p class='muted'>Be the first to review this product.</p>";
+  show(reviewHtml);
+ }catch(e){
+  console.error("Customer feedback load failed:",e);
+  const msg=String(e&&e.message||e||"Unknown error");
+  show("<p class='muted'>Feedback load error: "+esc(msg)+"</p><button class='secondary' onclick='loadProductReviews("+JSON.stringify(String(productId))+")'>Retry</button>");
+ }
+}
 async function loadAdminReviews(){try{const snap=await getDocs(collection(db,"reviews"));const rows=snap.docs.map(d=>d.data()).reverse();$("adminReviewsList").innerHTML=rows.map(r=>"<div class=\"orderline\"><b>"+esc(r.productId)+" — "+Number(r.rating||0)+"/5 ★</b><p>"+esc(r.comment||"No written comment")+"<br>"+esc(r.customerEmail||"Customer")+"</p></div>").join("")||"No feedback yet.";}catch(e){$("adminReviewsList").textContent="Feedback error: "+e.message;}}
 
 await loadProducts();renderCart();
