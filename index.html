@@ -128,14 +128,49 @@ window.toggleAuthMode=()=>{
  $("loginMsg").textContent="";
 };
 window.loginUser=async()=>{
+ const action=$("authAction"), message=$("loginMsg");
  try{
-  const email=$("email").value.trim().toLowerCase(),password=$("password").value;
-  if(!email||!password)throw new Error("Email aur password dono bharein.");
+  const email=$("email").value.trim().toLowerCase();
+  const password=$("password").value;
+  if(!email||!password)throw new Error("Email address aur password dono bharein.");
   if(password.length<6)throw new Error("Password kam se kam 6 characters ka hona chahiye.");
-  if(authMode==="signup"){await createUserWithEmailAndPassword(auth,email,password);status("Customer account created.");}
-  else{await signInWithEmailAndPassword(auth,email,password);status("Login successful.");}
+  action.disabled=true;
+  action.textContent=authMode==="signup"?"Creating account...":"Logging in...";
+  message.textContent="";
+  if(authMode==="signup"){
+   if(ADMIN_EMAILS.includes(email))throw new Error("Admin account website par create nahi hoga. Admin account Firebase Authentication se manually banayein.");
+   await createUserWithEmailAndPassword(auth,email,password);
+   status("Customer account created successfully.");
+  }else{
+   await signInWithEmailAndPassword(auth,email,password);
+   status("Login successful.");
+  }
   closeLogin();
- }catch(e){$("loginMsg").textContent=e.message}
+ }catch(e){
+  const friendly={
+   "auth/invalid-credential":"Email ya password galat hai.",
+   "auth/user-not-found":"Is email ka account nahi mila. Pehle Customer Account banayein.",
+   "auth/email-already-in-use":"Is email se account pehle se bana hua hai. Login karein.",
+   "auth/invalid-email":"Valid email address enter karein.",
+   "auth/too-many-requests":"Bahut baar try kiya gaya. Thodi der baad dobara try karein.",
+   "auth/network-request-failed":"Internet connection check karke dobara try karein."
+  };
+  message.textContent=friendly[e.code]||e.message||"Login nahi ho paya. Dobara try karein.";
+  console.error("GS Handmade authentication error:",e);
+ }finally{
+  action.disabled=false;
+  action.textContent=authMode==="login"?"Login":"Create Account";
+ }
+};
+window.logout=async()=>{
+ try{
+  await signOut(auth);
+  status("You have been logged out.");
+  window.scrollTo({top:0,behavior:"smooth"});
+ }catch(e){
+  status("Logout error: "+(e.message||"Please try again."));
+  console.error("GS Handmade logout error:",e);
+ }
 };
 onAuthStateChanged(auth,async user=>{
  currentUser=user;isAdmin=!!(user&&ADMIN_EMAILS.includes((user.email||"").toLowerCase()));
