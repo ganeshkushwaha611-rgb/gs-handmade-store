@@ -43,6 +43,8 @@ main{max-width:1240px;padding:22px 4%}
 h2{font-size:25px;letter-spacing:-.4px}
 #productList{grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:18px}
 .card{border:1px solid #f1e7ed;border-radius:15px;padding:12px;box-shadow:0 4px 16px #4820340a}
+.product-tile{cursor:pointer;transition:transform .15s,box-shadow .15s}.product-tile:hover{transform:translateY(-3px);box-shadow:0 8px 22px #48203418}.detail-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;margin-top:18px}.detail-main-photo{height:420px;background:#fff5f8;border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center}.detail-main-photo img{width:100%;height:100%;object-fit:contain}.detail-gallery{display:flex;gap:8px;overflow:auto;margin-top:10px}.detail-gallery img{width:76px;height:76px;object-fit:cover;border-radius:9px;border:1px solid #f0e4eb}.detail-info h1{margin-top:0}.detail-price{font-size:26px;margin:12px 0}.detail-table{border-top:1px solid var(--line);margin:16px 0}.detail-row{display:grid;grid-template-columns:42% 58%;gap:10px;padding:11px 4px;border-bottom:1px solid var(--line);font-size:14px}.detail-row b{color:#76616c}.detail-row span{overflow-wrap:anywhere}
+@media(max-width:700px){.detail-layout{grid-template-columns:1fr}.detail-main-photo{height:320px}}
 .photo{height:220px;background:#fff5f8;border-radius:11px}
 .photo img{object-fit:cover}
 .price{color:#c51f66;font-size:20px}
@@ -64,11 +66,12 @@ footer{background:#2e2029}
   <p style="color:#c51f66;font-weight:800;letter-spacing:1.5px">MADE WITH LOVE · MADE FOR YOU</p><h1>Little things,<br>made special. ❤️</h1><p><b>Handcrafted gifts and unique creations</b></p><p>आपके लिए खास handmade products — हर creation में प्यार और मेहनत।</p><a class="btn" href="#products">SHOP NOW →</a>
  </section>
 
- <div class="trust"><div>🎁 Thoughtful Gifts</div><div>🧵 Handmade with Care</div><div>💬 WhatsApp Support</div><div>🔒 Secure Account</div></div>\n <section id="products">
+ <div class="trust" id="trustStrip"><div>🎁 Thoughtful Gifts</div><div>🧵 Handmade with Care</div><div>💬 WhatsApp Support</div><div>🔒 Secure Account</div></div>\n <section id="products">
   <h2>Our Products | हमारे प्रोडक्ट्स</h2>
   <input id="productSearch" type="search" placeholder="Search handmade products..." oninput="filterProducts()" aria-label="Search products" style="max-width:420px;border-radius:24px;padding:13px 18px;background:#fff7fa">
   <div id="productList" class="grid"><p class="muted">Loading products...</p></div>
  </section>
+ <section id="productDetailView" class="panel hidden" aria-live="polite"></section>
 
  <section id="myOrders" class="panel hidden"><h2>My Orders | मेरे ऑर्डर</h2><div id="myOrdersList">Login to view your orders.</div></section>
  <section id="cart" class="panel">
@@ -212,9 +215,29 @@ async function loadProducts(){
 function renderProducts(){
  const term=($("productSearch")?.value||"").trim().toLowerCase();
  const shown=products.filter(p=>(p.name+" "+(p.description||"")+" "+(p.fabric||"")+" "+(p.color||"")+" "+(p.idealFor||"")+" "+(p.occasion||"")+" "+(p.size||"")+" "+(p.dimensions||"")+" "+(p.specifications||"")).toLowerCase().includes(term));
- $("productList").innerHTML=shown.length?shown.map(p=>{const imgs=Array.isArray(p.imageUrls)&&p.imageUrls.length?p.imageUrls:(p.imageUrl?[p.imageUrl]:[]);return `<article class="card"><div class="photo">${imgs[0]?`<img loading="lazy" src="${imgs[0]}" alt="${esc(p.name)}">`:"Product image"}</div>${imgs.length>1?`<div style="display:flex;gap:5px;overflow:auto;margin:7px 0">${imgs.slice(1).map(src=>`<img loading="lazy" src="${src}" alt="${esc(p.name)} photo" style="width:54px;height:54px;object-fit:cover;border-radius:7px;border:1px solid #f0e4eb">`).join("")}</div>`:""}<h3>${esc(p.name)}</h3><p class="muted">${esc(p.description||"")}</p>${p.fabric?`<p><b>Fabric:</b> ${esc(p.fabric)}</p>`:""}${p.color?`<p><b>Color:</b> ${esc(p.color)}</p>`:""}${p.idealFor?`<p><b>Ideal For:</b> ${esc(p.idealFor)}</p>`:""}${p.occasion?`<p><b>Occasion:</b> ${esc(p.occasion)}</p>`:""}${p.netQuantity?`<p><b>Net Quantity:</b> ${esc(p.netQuantity)}</p>`:""}${p.size?`<p><b>Size:</b> ${esc(p.size)}</p>`:""}${p.length?`<p><b>Length:</b> ${esc(p.length)}</p>`:""}${p.width?`<p><b>Width:</b> ${esc(p.width)}</p>`:""}${p.washCare?`<p><b>Wash Care:</b> ${esc(p.washCare)}</p>`:""}${p.dimensions?`<p><b>Dimensions:</b> ${esc(p.dimensions)}</p>`:""}${p.specifications?`<p><b>Specifications:</b> ${esc(p.specifications)}</p>`:""}<div class="price">${money(p.price)} ${p.mrp&&Number(p.mrp)>Number(p.price)?`<del class="muted">${money(p.mrp)}</del>`:""} ${p.discountPercent?`<small>${esc(p.discountPercent)}% OFF</small>`:""}</div><div id="rating-${p.id}" class="muted">Loading ratings...</div><button onclick="addToCart('${p.id}')">Add to Cart</button><button class="secondary" onclick="openFeedback('${p.id}')">Rate & Review</button><div id="reviews-${p.id}" class="muted"></div></article>`}).join(""):"<p class='muted'>No products found. Please try another search.</p>";shown.forEach(p=>loadProductReviews(p.id));
+ $("productList").innerHTML=shown.length?shown.map(p=>{const imgs=Array.isArray(p.imageUrls)&&p.imageUrls.length?p.imageUrls:(p.imageUrl?[p.imageUrl]:[]);return `<article class="card product-tile" role="button" tabindex="0" onclick="openProductDetails('${p.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openProductDetails('${p.id}')}"><div class="photo">${imgs[0]?`<img loading="lazy" src="${esc(imgs[0])}" alt="${esc(p.name)}">`:"Product image"}</div><h3>${esc(p.name)}</h3><div class="price">${money(p.price)} ${p.mrp&&Number(p.mrp)>Number(p.price)?`<del class="muted">${money(p.mrp)}</del>`:""} ${p.discountPercent?`<small>${esc(p.discountPercent)}% OFF</small>`:""}</div><div id="rating-${p.id}" class="muted">Loading ratings...</div><p class="muted">View Product Details →</p></article>`}).join(""):"<p class='muted'>No products found. Please try another search.</p>";shown.forEach(p=>loadProductReviews(p.id));
 }
 window.filterProducts=renderProducts;
+window.openProductDetails=id=>{
+ const p=products.find(x=>x.id===id);if(!p)return;
+ const imgs=Array.isArray(p.imageUrls)&&p.imageUrls.length?p.imageUrls:(p.imageUrl?[p.imageUrl]:[]);
+ const field=(label,value)=>value!==undefined&&value!==null&&String(value).trim()!==""?`<div class="detail-row"><b>${label}</b><span>${esc(value)}</span></div>`:"";
+ const imageGallery=imgs.length?imgs.map((src,i)=>`<img src="${esc(src)}" alt="${esc(p.name)} photo ${i+1}" loading="lazy">`).join(""):"<div class='photo'>Product image</div>";
+ $("productDetailView").innerHTML=`<button class="secondary" onclick="closeProductDetails()">← Back to Products</button><div class="detail-layout"><div><div class="detail-main-photo">${imgs[0]?`<img src="${esc(imgs[0])}" alt="${esc(p.name)}">`:"Product image"}</div><div class="detail-gallery">${imageGallery}</div></div><div class="detail-info"><h1>${esc(p.name)}</h1><div class="price detail-price">${money(p.price)} ${p.mrp&&Number(p.mrp)>Number(p.price)?`<del class="muted">${money(p.mrp)}</del>`:""} ${p.discountPercent?`<small>${esc(p.discountPercent)}% OFF</small>`:""}</div><p id="detail-rating-${p.id}" class="muted">Customer ratings loading...</p><p>${esc(p.description||"")}</p><div class="detail-table">${field("MRP",p.mrp?money(p.mrp):"")}${field("Discount",p.discountPercent?p.discountPercent+"%":"")}${field("Color",p.color)}${field("Ideal For",p.idealFor)}${field("Occasion",p.occasion)}${field("Net Quantity (N)",p.netQuantity)}${field("Size",p.size)}${field("Length",p.length)}${field("Width",p.width)}${field("Wash Care",p.washCare)}${field("Fabric / Material",p.fabric)}${field("Dimensions",p.dimensions)}${field("Specifications",p.specifications)}</div><div class="product-actions"><button onclick="addToCart('${p.id}')">Add to Cart</button><button onclick="buyProductNow('${p.id}')">Buy Now</button></div><button class="secondary" onclick="openFeedback('${p.id}')">Rate & Review</button><h3>Customer Reviews</h3><div id="detail-reviews-${p.id}" class="muted">Loading reviews...</div></div></div>`;
+ ["home","products","myOrders","cart","about","policies","contact"].forEach(id=>$(id)?.classList.add("hidden"));
+ $("trustStrip")?.classList.add("hidden");$("productDetailView").classList.remove("hidden");
+ history.replaceState({productId:id},"","#product-"+encodeURIComponent(id));
+ loadProductReviews(id).then(()=>{const rating=$("rating-"+id);if(rating)$("detail-rating-"+id).textContent=rating.textContent;const reviews=$("reviews-"+id);if(reviews)$("detail-reviews-"+id).innerHTML=reviews.innerHTML;});
+ window.scrollTo({top:0,behavior:"smooth"});
+};
+window.closeProductDetails=()=>{
+ $("productDetailView").classList.add("hidden");
+ ["home","products","cart","about","policies","contact"].forEach(id=>$(id)?.classList.remove("hidden"));
+ $("trustStrip")?.classList.remove("hidden");
+ history.replaceState({},"",location.pathname+location.search);
+ window.scrollTo({top:0,behavior:"smooth"});
+};
+window.buyProductNow=id=>{window.addToCart(id);$("productDetailView").classList.add("hidden");$("cart").classList.remove("hidden");$("cart").scrollIntoView({behavior:"smooth"});};
 window.updatePaymentInfo=()=>{const method=$("paymentMethod").value,total=cart.reduce((s,p)=>s+Number(p.price||0),0);$("paymentInfo").textContent=method==="COD"?"Cash on Delivery is available only for orders of ₹199 or more. Current cart: "+money(total)+".":"Pay manually to UPI ID 7049251487@ybl. Your order will be confirmed after payment verification. Never share your UPI PIN or OTP.";};
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 window.addToCart=id=>{const p=products.find(x=>x.id===id);if(p){cart.push(p);localStorage.setItem("gs_cart",JSON.stringify(cart));renderCart();status("Added to cart.")}};
