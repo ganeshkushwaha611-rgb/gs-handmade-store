@@ -32,6 +32,7 @@ footer{text-align:center;background:#392923;color:#fff;padding:25px;margin-top:3
 body{font-family:Arial,sans-serif;background:#fff;color:var(--ink)}
 header{padding:12px 4%;border-bottom:1px solid #f5eaf0;box-shadow:0 3px 18px #55213b0d}
 .logo{color:#d62972;letter-spacing:.3px;font-size:24px}
+.brand-group{display:flex;flex-direction:column;align-items:flex-start;gap:4px;flex-shrink:0}.home-under-logo{font-size:13px;color:#9d2459;padding:3px 0}
 nav a{color:#39313a;font-size:14px}
 main{max-width:1240px;padding:22px 4%}
 .hero{min-height:260px;padding:42px 5%;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;border:0;border-radius:18px;background:linear-gradient(105deg,#ffe4ef,#fff1f6 55%,#fce8dc);text-align:left}
@@ -59,8 +60,8 @@ footer{background:#2e2029}
 </head>
 <body>
 <header id="siteHeader">
- <div class="logo">GS Handmade ❤️</div>
- <nav id="customerNav"><a href="#home" onclick="showCustomerHome()">Home</a><a href="#products">Products</a></nav>
+ <div class="brand-group"><div class="logo">GS Handmade ❤️</div><a class="home-under-logo" href="#home" onclick="showCustomerHome()">⌂ Home</a></div>
+ <nav id="customerNav"><a href="#products">Products</a></nav>
  <div class="profile-wrap" id="profileWrap">
   <button id="profileButton" class="profile-button" type="button" onclick="openProfile()" aria-label="Open profile or login" aria-expanded="false"><span class="profile-avatar" aria-hidden="true">👤</span><span class="profile-label">Profile</span><span aria-hidden="true">▾</span></button>
   <div id="profileMenu" class="profile-menu hidden">
