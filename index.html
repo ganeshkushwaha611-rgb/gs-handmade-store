@@ -134,6 +134,9 @@ footer p:first-of-type{color:#d9c69e!important;letter-spacing:.5px!important}
  #products .shop-intro p{font-size:13px!important;line-height:1.85!important}
 }
 
+/* Performance: defer off-screen product card rendering and image decoding */
+#productList .product-tile{content-visibility:auto;contain-intrinsic-size:320px 360px}
+#productList .photo img{height:100%;width:100%;object-fit:cover}
 </style>
 </head>
 <body>
@@ -332,7 +335,7 @@ async function loadProducts(){
 function renderProducts(){
  const term=($("productSearch")?.value||"").trim().toLowerCase();
  const shown=products.filter(p=>(p.name+" "+(p.description||"")+" "+(p.fabric||"")+" "+(p.color||"")+" "+(p.idealFor||"")+" "+(p.occasion||"")+" "+(p.size||"")+" "+(p.dimensions||"")+" "+(p.specifications||"")).toLowerCase().includes(term));
- $("productList").innerHTML=shown.length?shown.map(p=>{const imgs=Array.isArray(p.imageUrls)&&p.imageUrls.length?p.imageUrls:(p.imageUrl?[p.imageUrl]:[]);return `<article class="card product-tile" role="button" tabindex="0" onclick="openProductDetails('${p.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openProductDetails('${p.id}')}"><div class="photo">${imgs[0]?`<img loading="lazy" src="${esc(imgs[0])}" alt="${esc(p.name)}">`:"Product image"}</div><h3>${esc(p.name)}</h3><div class="price">${money(p.price)} ${p.mrp&&Number(p.mrp)>Number(p.price)?`<del class="muted">${money(p.mrp)}</del>`:""} ${p.discountPercent?`<small>${esc(p.discountPercent)}% OFF</small>`:""}</div><div id="rating-${p.id}" class="muted">Loading ratings...</div><p class="muted">View Product Details →</p></article>`}).join(""):"<p class='muted'>No products found. Please try another search.</p>";shown.forEach(p=>loadProductReviews(p.id));
+ $("productList").innerHTML=shown.length?shown.map(p=>{const imgs=Array.isArray(p.imageUrls)&&p.imageUrls.length?p.imageUrls:(p.imageUrl?[p.imageUrl]:[]);return `<article class="card product-tile" role="button" tabindex="0" onclick="openProductDetails('${p.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openProductDetails('${p.id}')}"><div class="photo">${imgs[0]?`<img loading="lazy" src="${esc(imgs[0])}" alt="${esc(p.name)}">`:"Product image"}</div><h3>${esc(p.name)}</h3><div class="price">${money(p.price)} ${p.mrp&&Number(p.mrp)>Number(p.price)?`<del class="muted">${money(p.mrp)}</del>`:""} ${p.discountPercent?`<small>${esc(p.discountPercent)}% OFF</small>`:""}</div><div id="rating-${p.id}" class="muted">Loading ratings...</div><p class="muted">View Product Details →</p></article>`}).join(""):"<p class='muted'>No products found. Please try another search.</p>";// Ratings are loaded only when a product is opened, keeping the catalogue fast.
 }
 window.filterProducts=renderProducts;
 window.shareProduct=async function(id){const p=products.find(x=>x.id===id);if(!p)return;const url=location.origin+location.pathname+location.search+'#product-'+encodeURIComponent(id);try{if(navigator.share){await navigator.share({title:p.name+' | GS Handmade',text:'Handmade with Love ❤️',url:url});}else if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText('Check out '+p.name+' on GS Handmade: '+url);status('Product link copied. Share it with friends!');}else{prompt('Copy this product link:',url);}}catch(e){if(e.name!=='AbortError')status('Could not share product link.');}};
@@ -477,9 +480,8 @@ window.showReviewerProfile=async function(customerId,customerName){
  $("closeReviewerProfile").onclick=()=>modal.remove();
  modal.addEventListener("click",e=>{if(e.target===modal)modal.remove();});
  try{
-  const snap=await getDocs(collection(db,"reviews"));
-  const all=snap.docs.map(d=>d.data());
-  const mine=customerId?all.filter(r=>r.customerId===customerId):[];
+  const snap=await getDocs(query(collection(db,"reviews"),where("customerId","==",customerId)));
+  const mine=snap.docs.map(d=>d.data());
   const count=mine.length||1;
   const avg=mine.length?mine.reduce((sum,r)=>sum+Number(r.rating||0),0)/mine.length:null;
   $("reviewerProfileStats").textContent=mine.length?("Customer reviewer · "+count+" review"+(count===1?"":"s")+" · Average rating "+avg.toFixed(1)+"/5"):"GS Handmade customer · Review contributor";
@@ -490,8 +492,8 @@ async function loadProductReviews(productId){
  const show=(html)=>targets().forEach(el=>el.innerHTML=html);
  show("<span class='muted'>Loading customer feedback...</span>");
  try{
-  const snap=await getDocs(collection(db,"reviews"));
-  const rows=snap.docs.map(d=>d.data()).filter(r=>String(r.productId)===String(productId)).sort((x,y)=>{
+  const snap=await getDocs(query(collection(db,"reviews"),where("productId","==",String(productId))));
+  const rows=snap.docs.map(d=>d.data()).sort((x,y)=>{
    const tx=x.createdAt&&x.createdAt.toMillis?x.createdAt.toMillis():0;
    const ty=y.createdAt&&y.createdAt.toMillis?y.createdAt.toMillis():0;
    return ty-tx;
