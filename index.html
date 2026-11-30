@@ -31,7 +31,7 @@ footer{text-align:center;background:#392923;color:#fff;padding:25px;margin-top:3
 <body>
 <header>
  <div class="logo">GS Handmade ❤️</div>
- <nav><a href="#home">Home</a><a href="#products">Products</a><a href="#cart">Cart</a><a href="#about">About</a><a href="#contact">Contact</a></nav>
+ <nav><a href="#home">Home</a><a href="#products">Products</a><a href="#cart">Cart</a><a href="#myOrders" onclick="showMyOrders()">My Orders</a><a href="#about">About</a><a href="#contact">Contact</a></nav>
  <button id="loginTop" onclick="openLogin()">Login</button>
 </header>
 <main>
@@ -47,6 +47,7 @@ footer{text-align:center;background:#392923;color:#fff;padding:25px;margin-top:3
   <div id="productList" class="grid"><p class="muted">Loading products...</p></div>
  </section>
 
+ <section id="myOrders" class="panel hidden"><h2>My Orders | मेरे ऑर्डर</h2><div id="myOrdersList">Login to view your orders.</div></section>
  <section id="cart" class="panel">
   <h2>Your Shopping Cart 🛒</h2><div id="cartItems">Your cart is empty.</div>
   <h3 id="cartTotal">Total: ₹0</h3>
@@ -88,7 +89,7 @@ footer{text-align:center;background:#392923;color:#fff;padding:25px;margin-top:3
   <label>Email Address</label><input id="email" type="email" autocomplete="username" placeholder="Enter your email address">
   <label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Enter password">
   <button id="authAction" onclick="loginUser()">Login</button>
-  <button class="secondary" id="authSwitch" onclick="toggleAuthMode()">Create Customer Account</button>
+  <button class="secondary" id="authSwitch" onclick="toggleAuthMode()">Create Customer Account</button><button class="secondary" onclick="resetPassword()">Forgot Password?</button>
   <button class="secondary" onclick="closeLogin()">Close</button><p id="loginMsg" class="muted"></p>
  </div>
 </div>
@@ -96,7 +97,7 @@ footer{text-align:center;background:#392923;color:#fff;padding:25px;margin-top:3
 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
-import {getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+import {getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {getFirestore, collection, addDoc, getDocs, doc, updateDoc, deleteDoc, query, orderBy, serverTimestamp} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 import {getStorage, ref, uploadBytes, getDownloadURL, deleteObject} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-storage.js";
 
@@ -110,15 +111,17 @@ const firebaseConfig = {
  measurementId:"G-N2ES63XYMW"
 };
 const app=initializeApp(firebaseConfig), auth=getAuth(app), db=getFirestore(app), storage=getStorage(app);
-const ADMIN_EMAILS=["admin@gshandmade.com"]; // Create this exact admin account in Firebase Authentication.
+const ADMIN_EMAILS=["admin@gshandmade.com"]; // Admin access is also restricted by Firestore and Storage Rules.
 const WA_NUMBER="917049251487";
 let currentUser=null, isAdmin=false, authMode="login", products=[], cart=[];
+try{cart=JSON.parse(localStorage.getItem("gs_cart")||"[]");}catch(e){cart=[];}
 
 const $=id=>document.getElementById(id);
 function status(msg){$("status").style.display="block";$("status").textContent=msg;setTimeout(()=>$("status").style.display="none",5000)}
 function money(n){return "₹"+Number(n||0).toLocaleString("en-IN")}
 window.openLogin=()=>{$("loginModal").classList.remove("hidden");$("loginModal").style.display="flex";$("loginMsg").textContent=""};
 window.closeLogin=()=>{$("loginModal").classList.add("hidden");$("loginModal").style.display="none"};
+window.resetPassword=async()=>{const email=$("email").value.trim();if(!email){$("loginMsg").textContent="Password reset ke liye pehle email address bharein.";return;}try{await sendPasswordResetEmail(auth,email);$("loginMsg").textContent="Password reset link email par bhej diya gaya hai. Inbox/Spam check karein.";}catch(e){$("loginMsg").textContent=e.message||"Reset email send nahi hua.";}};
 window.toggleAuthMode=()=>{
  authMode=authMode==="login"?"signup":"login";
  $("loginTitle").textContent=authMode==="login"?"Login to GS Handmade":"Create Customer Account";
@@ -133,7 +136,7 @@ window.loginUser=async()=>{
   const email=$("email").value.trim().toLowerCase();
   const password=$("password").value;
   if(!email||!password)throw new Error("Email address aur password dono bharein.");
-  if(password.length<6)throw new Error("Password kam se kam 6 characters ka hona chahiye.");
+  if(authMode==="signup"&&password.length<6)throw new Error("Password kam se kam 6 characters ka hona chahiye.");
   action.disabled=true;
   action.textContent=authMode==="signup"?"Creating account...":"Logging in...";
   message.textContent="";
@@ -185,12 +188,12 @@ async function loadProducts(){
  }catch(e){$("productList").innerHTML="<p>Products load nahi hue. Firebase settings/rules check karein.</p>";console.error(e)}
 }
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-window.addToCart=id=>{const p=products.find(x=>x.id===id);if(p){cart.push(p);renderCart();status("Added to cart.")}};
+window.addToCart=id=>{const p=products.find(x=>x.id===id);if(p){cart.push(p);localStorage.setItem("gs_cart",JSON.stringify(cart));renderCart();status("Added to cart.")}};
 function renderCart(){
  $("cartItems").innerHTML=cart.length?cart.map((p,i)=>`<div class="cartline">${esc(p.name)} — ${money(p.price)} <button class="danger" onclick="removeCart(${i})">Remove</button></div>`).join(""):"Your cart is empty.";
  $("cartTotal").textContent="Total: "+money(cart.reduce((s,p)=>s+Number(p.price||0),0));
 }
-window.removeCart=i=>{cart.splice(i,1);renderCart()};
+window.removeCart=i=>{cart.splice(i,1);localStorage.setItem("gs_cart",JSON.stringify(cart));renderCart()};
 window.placeOrder=async()=>{
  if(!cart.length)return status("Cart mein pehle product add karein.");
  const name=$("custName").value.trim(),address=$("custAddress").value.trim();
@@ -201,9 +204,10 @@ window.placeOrder=async()=>{
   const order={customerId:currentUser.uid,customerEmail:currentUser.email||"",name,address,items,total,status:"New",createdAt:serverTimestamp()};
   await addDoc(collection(db,"orders"),order);
   const msg=`Hello GS Handmade!%0AName: ${encodeURIComponent(name)}%0AEmail: ${encodeURIComponent(currentUser.email||"")}%0AAddress: ${encodeURIComponent(address)}%0AItems: ${encodeURIComponent(items.map(x=>x.name+" - "+money(x.price)).join(", "))}%0ATotal: ${encodeURIComponent(money(total))}`;
-  window.open(`https://wa.me/${WA_NUMBER}?text=${msg}`,"_blank");cart=[];renderCart();status("Order saved. WhatsApp confirmation opened.");
+  window.open(`https://wa.me/${WA_NUMBER}?text=${msg}`,"_blank");cart=[];localStorage.removeItem("gs_cart");renderCart();status("Order saved. WhatsApp confirmation opened.");
  }catch(e){status("Order save nahi hua: "+e.message)}
 };
+window.showMyOrders=async()=>{if(!currentUser){openLogin();status("Order history dekhne ke liye login karein.");return;}$("myOrders").classList.remove("hidden");$("myOrdersList").textContent="Loading...";try{const snap=await getDocs(collection(db,"orders"));const rows=snap.docs.map(d=>({id:d.id,...d.data()})).filter(o=>o.customerId===currentUser.uid).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));$("myOrdersList").innerHTML=rows.length?rows.map(o=>`<div class="orderline"><b>${esc((o.items||[]).map(i=>i.name).join(", "))} — ${money(o.total)}</b><p>Status: ${esc(o.status||"New")}<br>Order date: ${o.createdAt?.toDate?o.createdAt.toDate().toLocaleString("en-IN"):"Just placed"}</p></div>`).join(""):"You have not placed any orders yet.";}catch(e){$("myOrdersList").textContent="Order history error: "+e.message;}document.getElementById("myOrders").scrollIntoView({behavior:"smooth"});};
 window.showAdminTab=tab=>{
  $("manageTab").classList.toggle("hidden",tab!=="manage");
  $("ordersTab").classList.toggle("hidden",tab!=="orders");
