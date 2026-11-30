@@ -26,6 +26,29 @@ label{font-weight:700;font-size:14px}.row{display:flex;gap:10px;flex-wrap:wrap}.
 footer{text-align:center;background:#392923;color:#fff;padding:25px;margin-top:35px}
 #status{padding:10px;border-radius:8px;background:#fff0d8;margin:10px 0;display:none}
 @media(max-width:560px){header{align-items:flex-start;flex-direction:column}nav{gap:12px}.hero{padding:32px 12px}}
+
+:root{--brand:#d62972;--cream:#fff;--ink:#25212a;--muted:#77717b;--line:#f0e4eb}
+body{font-family:Arial,sans-serif;background:#fff;color:var(--ink)}
+header{padding:12px 4%;border-bottom:1px solid #f5eaf0;box-shadow:0 3px 18px #55213b0d}
+.logo{color:#d62972;letter-spacing:.3px;font-size:24px}
+nav a{color:#39313a;font-size:14px}
+main{max-width:1240px;padding:22px 4%}
+.hero{min-height:260px;padding:42px 5%;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;border:0;border-radius:18px;background:linear-gradient(105deg,#ffe4ef,#fff1f6 55%,#fce8dc);text-align:left}
+.hero h1{font-size:clamp(32px,5vw,54px);color:#34202b}
+.hero p{max-width:540px}
+.hero .btn,button{background:#d62972;border-radius:24px}
+.trust{grid-template-columns:repeat(4,1fr)}
+.trust div{border:0;background:#fff7fa;color:#5c3a4b;border-radius:12px}
+h2{font-size:25px;letter-spacing:-.4px}
+#productList{grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:18px}
+.card{border:1px solid #f1e7ed;border-radius:15px;padding:12px;box-shadow:0 4px 16px #4820340a}
+.photo{height:220px;background:#fff5f8;border-radius:11px}
+.photo img{object-fit:cover}
+.price{color:#c51f66;font-size:20px}
+button.secondary{background:#fce8f0;color:#9d2459}
+.panel{border-radius:15px}
+footer{background:#2e2029}
+@media(max-width:650px){header{flex-direction:row;align-items:center;flex-wrap:wrap}nav{order:3;width:100%;overflow:auto;flex-wrap:nowrap;padding:5px 0}nav a{white-space:nowrap}.hero{min-height:240px;padding:30px 22px}.trust{grid-template-columns:repeat(2,1fr)}#productList{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.photo{height:155px}.card{padding:9px}}
 </style>
 </head>
 <body>
@@ -37,13 +60,12 @@ footer{text-align:center;background:#392923;color:#fff;padding:25px;margin-top:3
 <main>
  <div id="status"></div>
  <section class="hero" id="home">
-  <h1>GS Handmade</h1><p><b>Handmade with Love, Created with Passion ❤️</b></p>
-  <p>आपके लिए खास handmade products — Every Product is Special. Every Creation is Unique.</p>
-  <a class="btn" href="#products">Explore Products</a>
+  <p style="color:#c51f66;font-weight:800;letter-spacing:1.5px">MADE WITH LOVE · MADE FOR YOU</p><h1>Little things,<br>made special. ❤️</h1><p><b>Handcrafted gifts and unique creations</b></p><p>आपके लिए खास handmade products — हर creation में प्यार और मेहनत।</p><a class="btn" href="#products">SHOP NOW →</a>
  </section>
 
  <div class="trust"><div>🎁 Thoughtful Gifts</div><div>🧵 Handmade with Care</div><div>💬 WhatsApp Support</div><div>🔒 Secure Account</div></div>\n <section id="products">
   <h2>Our Products | हमारे प्रोडक्ट्स</h2>
+  <input id="productSearch" type="search" placeholder="Search handmade products..." oninput="filterProducts()" aria-label="Search products" style="max-width:420px;border-radius:24px;padding:13px 18px;background:#fff7fa">
   <div id="productList" class="grid"><p class="muted">Loading products...</p></div>
  </section>
 
@@ -99,7 +121,7 @@ footer{text-align:center;background:#392923;color:#fff;padding:25px;margin-top:3
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
 import {getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {getFirestore, collection, addDoc, getDocs, doc, updateDoc, deleteDoc, query, where, orderBy, serverTimestamp} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
-import {getStorage, ref, uploadBytes, getDownloadURL, deleteObject} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-storage.js";
+import {getStorage, ref, uploadBytesResumable, getDownloadURL, deleteObject} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-storage.js";
 
 const firebaseConfig = {
  apiKey:"AIzaSyB5JiezmpCfSGgC7PR--hiGC6gV-rCViw0",
@@ -184,9 +206,15 @@ onAuthStateChanged(auth,async user=>{
 async function loadProducts(){
  try{
   const snap=await getDocs(collection(db,"products"));products=snap.docs.map(d=>({id:d.id,...d.data()}));
-  $("productList").innerHTML=products.length?products.map(p=>`<article class="card"><div class="photo">${p.imageUrl?`<img src="${p.imageUrl}" alt="">`:"Product image"}</div><h3>${esc(p.name)}</h3><p class="muted">${esc(p.description||"")}</p><div class="price">${money(p.price)}</div><button onclick="addToCart('${p.id}')">Add to Cart</button></article>`).join(""):"<p class='muted'>Products will appear here soon. Please visit again.</p>";
+  renderProducts();
  }catch(e){$("productList").innerHTML="<p>Products load nahi hue. Firebase settings/rules check karein.</p>";console.error(e)}
 }
+function renderProducts(){
+ const term=($("productSearch")?.value||"").trim().toLowerCase();
+ const shown=products.filter(p=>(p.name+" "+(p.description||"")).toLowerCase().includes(term));
+ $("productList").innerHTML=shown.length?shown.map(p=>`<article class="card"><div class="photo">${p.imageUrl?`<img loading="lazy" src="${p.imageUrl}" alt="${esc(p.name)}">`:"Product image"}</div><h3>${esc(p.name)}</h3><p class="muted">${esc(p.description||"")}</p><div class="price">${money(p.price)}</div><button onclick="addToCart('${p.id}')">Add to Cart</button></article>`).join(""):"<p class='muted'>No products found. Please try another search.</p>";
+}
+window.filterProducts=renderProducts;
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 window.addToCart=id=>{const p=products.find(x=>x.id===id);if(p){cart.push(p);localStorage.setItem("gs_cart",JSON.stringify(cart));renderCart();status("Added to cart.")}};
 function renderCart(){
@@ -213,6 +241,16 @@ window.showAdminTab=tab=>{
  $("ordersTab").classList.toggle("hidden",tab!=="orders");
  if(tab==="orders")loadOrders();
 };
+async function optimizeProductImage(file){
+ const bitmap=await createImageBitmap(file);
+ const max=1400,scale=Math.min(1,max/Math.max(bitmap.width,bitmap.height));
+ const canvas=document.createElement("canvas");
+ canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
+ const ctx=canvas.getContext("2d",{alpha:false});
+ ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+ const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error("Image compression failed.")),"image/webp",0.78));
+ return new File([blob],file.name.replace(/\.[^.]+$/,"")+".webp",{type:"image/webp"});
+}
 window.saveProduct=async()=>{
  const msg=t=>{$("productStatus").textContent=t;status(t)};
  const btn=$("saveProductBtn");
@@ -224,7 +262,20 @@ window.saveProduct=async()=>{
  msg("Saving product... Please wait.");
  try{
   let imageUrl="";
-  if(file){const path=`products/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g,"_")}`;const rr=ref(storage,path);await uploadBytes(rr,file);imageUrl=await getDownloadURL(rr);}
+  if(file){
+   if(!file.type.startsWith("image/"))throw new Error("Please select an image file.");
+   if(file.size>12*1024*1024)throw new Error("Image 12 MB se chhoti honi chahiye.");
+   msg("Image optimize ho rahi hai...");
+   const optimized=await optimizeProductImage(file);
+   const path=`products/${Date.now()}-${Math.random().toString(36).slice(2,8)}.webp`;
+   const task=uploadBytesResumable(ref(storage,path),optimized,{contentType:"image/webp"});
+   msg("Uploading image: 0%");
+   await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>{task.cancel();reject(new Error("Upload timeout. Internet speed check karein."));},45000);
+    task.on("state_changed",s=>msg("Uploading image: "+Math.round(s.bytesTransferred/s.totalBytes*100)+"%"),e=>{clearTimeout(timer);reject(e)},()=>{clearTimeout(timer);resolve()});
+   });
+   imageUrl=await getDownloadURL(task.snapshot.ref);
+  }
   const data={name,price,description,updatedAt:serverTimestamp()};
   if(imageUrl)data.imageUrl=imageUrl;
   if(id)await updateDoc(doc(db,"products",id),data);
