@@ -98,7 +98,7 @@ footer{background:#2e2029}
 
 </main>
 
-<main id="adminDashboard" class="hidden"><section class="panel"><div class="row" style="align-items:center"><div><h1>Admin Dashboard</h1><p id="adminSigned" class="muted"></p></div><button id="adminLogout" class="secondary">Logout</button></div><div class="tabs"><button id="adminProductsTab">Manage Products</button><button id="adminOrdersTab" class="secondary">Customer Orders</button></div><div id="adminNotice" class="panel hidden" role="status"></div></section><section id="adminProductsView" class="panel"><h2>Add / Update Product</h2><input id="adminEditId" type="hidden"><label>Product name</label><input id="adminPName" placeholder="Handmade keychain"><label>Price (₹)</label><input id="adminPPrice" type="number" min="1" placeholder="199"><label>Description</label><textarea id="adminPDesc" rows="3" placeholder="Product details"></textarea><label>Product photo</label><input id="adminPImage" type="file" accept="image/*"><div class="progress" style="height:8px;background:#f5e6ed;border-radius:10px;overflow:hidden"><span id="adminUploadBar" style="height:100%;display:block;width:0;background:#d62972"></span></div><p id="adminUploadStatus" class="muted" aria-live="polite"></p><button id="adminSaveProduct">Save Product</button> <button id="adminClearProduct" class="secondary">Clear</button><h2>Live Products</h2><div id="adminProductList" class="grid"></div></section><section id="adminOrdersView" class="panel hidden"><h2>Customer Orders</h2><div id="adminOrdersList">Loading orders...</div></section></main>
+<main id="adminDashboard" class="hidden"><section class="panel"><div class="row" style="align-items:center"><div><h1>Admin Dashboard</h1><p id="adminSigned" class="muted"></p></div><button id="adminLogout" class="secondary">Logout</button></div><div class="tabs"><button id="adminProductsTab">Manage Products</button><button id="adminOrdersTab" class="secondary">Customer Orders</button><button id="adminReviewsTab" class="secondary">Customer Feedback</button></div><div id="adminNotice" class="panel hidden" role="status"></div></section><section id="adminProductsView" class="panel"><h2>Add / Update Product</h2><input id="adminEditId" type="hidden"><label>Product name</label><input id="adminPName" placeholder="Handmade keychain"><label>Price (₹)</label><input id="adminPPrice" type="number" min="1" placeholder="199"><label>Description</label><textarea id="adminPDesc" rows="3" placeholder="Product details"></textarea><label>Fabric / Material</label><input id="adminPFabric" placeholder="Cotton, wool, resin..."><label>Dimensions</label><input id="adminPDimensions" placeholder="e.g. 10 × 5 cm"><label>Specifications</label><textarea id="adminPSpecs" rows="3" placeholder="Colour, weight, care instructions..."></textarea><label>Product photos (up to 6)</label><input id="adminPImage" type="file" accept="image/*" multiple><div class="progress" style="height:8px;background:#f5e6ed;border-radius:10px;overflow:hidden"><span id="adminUploadBar" style="height:100%;display:block;width:0;background:#d62972"></span></div><p id="adminUploadStatus" class="muted" aria-live="polite"></p><button id="adminSaveProduct">Save Product</button> <button id="adminClearProduct" class="secondary">Clear</button><h2>Live Products</h2><div id="adminProductList" class="grid"></div></section><section id="adminOrdersView" class="panel hidden"><h2>Customer Orders</h2><div id="adminOrdersList">Loading orders...</div></section><section id="adminReviewsView" class="panel hidden"><h2>Customer Feedback & Ratings</h2><div id="adminReviewsList">Loading feedback...</div></section></main>
 
 <div id="loginModal" class="hidden" style="position:fixed;inset:0;background:#0009;z-index:10;display:flex;align-items:center;justify-content:center;padding:16px">
  <div class="panel" style="width:min(420px,100%)">
@@ -211,8 +211,8 @@ async function loadProducts(){
 }
 function renderProducts(){
  const term=($("productSearch")?.value||"").trim().toLowerCase();
- const shown=products.filter(p=>(p.name+" "+(p.description||"")).toLowerCase().includes(term));
- $("productList").innerHTML=shown.length?shown.map(p=>`<article class="card"><div class="photo">${p.imageUrl?`<img loading="lazy" src="${p.imageUrl}" alt="${esc(p.name)}">`:"Product image"}</div><h3>${esc(p.name)}</h3><p class="muted">${esc(p.description||"")}</p><div class="price">${money(p.price)}</div><button onclick="addToCart('${p.id}')">Add to Cart</button></article>`).join(""):"<p class='muted'>No products found. Please try another search.</p>";
+ const shown=products.filter(p=>(p.name+" "+(p.description||"")+" "+(p.fabric||"")+" "+(p.dimensions||"")+" "+(p.specifications||"")).toLowerCase().includes(term));
+ $("productList").innerHTML=shown.length?shown.map(p=>{const imgs=Array.isArray(p.imageUrls)&&p.imageUrls.length?p.imageUrls:(p.imageUrl?[p.imageUrl]:[]);return `<article class="card"><div class="photo">${imgs[0]?`<img loading="lazy" src="${imgs[0]}" alt="${esc(p.name)}">`:"Product image"}</div>${imgs.length>1?`<p class="muted">${imgs.length} photos</p>`:""}<h3>${esc(p.name)}</h3><p class="muted">${esc(p.description||"")}</p>${p.fabric?`<p><b>Fabric:</b> ${esc(p.fabric)}</p>`:""}${p.dimensions?`<p><b>Dimensions:</b> ${esc(p.dimensions)}</p>`:""}${p.specifications?`<p><b>Specifications:</b> ${esc(p.specifications)}</p>`:""}<div class="price">${money(p.price)}</div><div id="rating-${p.id}" class="muted">Loading ratings...</div><button onclick="addToCart('${p.id}')">Add to Cart</button><button class="secondary" onclick="openFeedback('${p.id}')">Rate & Review</button><div id="reviews-${p.id}" class="muted"></div></article>`}).join(""):"<p class='muted'>No products found. Please try another search.</p>";shown.forEach(p=>loadProductReviews(p.id));
 }
 window.filterProducts=renderProducts;
 window.updatePaymentInfo=()=>{const method=$("paymentMethod").value,total=cart.reduce((s,p)=>s+Number(p.price||0),0);$("paymentInfo").textContent=method==="COD"?"Cash on Delivery is available only for orders of ₹199 or more. Current cart: "+money(total)+".":"Pay manually to UPI ID 7049251487@ybl. Your order will be confirmed after payment verification. Never share your UPI PIN or OTP.";};
@@ -260,7 +260,7 @@ async function loadAdminProducts(){
   $("adminProductList").innerHTML=adminProducts.map(p=>`<article class="admin-item"><b>${esc(p.name)}</b><p>${money(p.price)}</p><p class="muted">${esc(p.description||"")}</p><button class="secondary" data-admin-edit="${p.id}">Edit</button><button class="danger" data-admin-delete="${p.id}">Delete</button></article>`).join("")||"<p class='muted'>No products added yet.</p>";
  }catch(e){adminNotice("Products load error: "+e.message);}
 }
-function clearAdminProduct(){$("adminEditId").value="";$("adminPName").value="";$("adminPPrice").value="";$("adminPDesc").value="";$("adminPImage").value="";$("adminUploadBar").style.width="0%";}
+function clearAdminProduct(){$("adminEditId").value="";$("adminPName").value="";$("adminPPrice").value="";$("adminPDesc").value="";$("adminPFabric").value="";$("adminPDimensions").value="";$("adminPSpecs").value="";$("adminPImage").value="";$("adminUploadBar").style.width="0%";}
 async function compressAdminImage(file){
  if(!("createImageBitmap" in window))throw Error("Please update Chrome to upload product photos.");
  const bitmap=await createImageBitmap(file),canvas=document.createElement("canvas");
@@ -282,24 +282,18 @@ async function compressAdminImage(file){
 }
 $("adminProductList").addEventListener("click",async e=>{
  const edit=e.target.dataset.adminEdit,del=e.target.dataset.adminDelete;
- if(edit){const p=adminProducts.find(x=>x.id===edit);if(!p)return;$("adminEditId").value=p.id;$("adminPName").value=p.name||"";$("adminPPrice").value=p.price||"";$("adminPDesc").value=p.description||"";$("adminUploadStatus").textContent="Editing product. Select a new photo only if you want to replace it.";window.scrollTo({top:0,behavior:"smooth"});}
+ if(edit){const p=adminProducts.find(x=>x.id===edit);if(!p)return;$("adminEditId").value=p.id;$("adminPName").value=p.name||"";$("adminPPrice").value=p.price||"";$("adminPDesc").value=p.description||"";$("adminPFabric").value=p.fabric||"";$("adminPDimensions").value=p.dimensions||"";$("adminPSpecs").value=p.specifications||"";$("adminUploadStatus").textContent="Editing product. Select new photos to replace current photos.";window.scrollTo({top:0,behavior:"smooth"});}
  if(del&&confirm("Delete this product from the store?")){try{await deleteDoc(doc(db,"products",del));await loadAdminProducts();await loadProducts();adminNotice("Product deleted from store.");}catch(err){adminNotice("Delete error: "+err.message);}}
 });
 $("adminSaveProduct").onclick=async()=>{
  if(!isAdmin)return;
- const id=$("adminEditId").value,name=$("adminPName").value.trim(),price=Number($("adminPPrice").value),description=$("adminPDesc").value.trim(),file=$("adminPImage").files[0],btn=$("adminSaveProduct");
+ const id=$("adminEditId").value,name=$("adminPName").value.trim(),price=Number($("adminPPrice").value),description=$("adminPDesc").value.trim(),fabric=$("adminPFabric").value.trim(),dimensions=$("adminPDimensions").value.trim(),specifications=$("adminPSpecs").value.trim(),files=Array.from($("adminPImage").files||[]),btn=$("adminSaveProduct");
  if(!name||!Number.isFinite(price)||price<1){$("adminUploadStatus").textContent="Product name aur valid price required.";return;}
- if(!id&&!file){$("adminUploadStatus").textContent="New product ke liye photo select karein.";return;}
+ if(!id&&!files.length){$("adminUploadStatus").textContent="New product ke liye kam se kam ek photo select karein.";return;}if(files.length>6){$("adminUploadStatus").textContent="Maximum 6 photos select karein.";return;}
  btn.disabled=true;$("adminUploadBar").style.width="0%";$("adminUploadStatus").textContent="Preparing product...";
  try{
-  const data={name,price,description,updatedAt:serverTimestamp()};
-  if(file){
-   if(!file.type.startsWith("image/")||file.size>12*1024*1024)throw Error("Valid image select karein (maximum 12 MB).");
-   $("adminUploadStatus").textContent="Photo compress ho rahi hai...";
-   data.imageUrl=await compressAdminImage(file);
-   $("adminUploadBar").style.width="75%";
-   $("adminUploadStatus").textContent="Photo ready. Free database mein save ho rahi hai...";
-  }
+  const data={name,price,description,fabric,dimensions,specifications,updatedAt:serverTimestamp()};
+  if(files.length){const images=[];for(let i=0;i<files.length;i++){const file=files[i];if(!file.type.startsWith("image/")||file.size>12*1024*1024)throw Error("Each photo must be an image under 12 MB.");$("adminUploadStatus").textContent="Photo "+(i+1)+"/"+files.length+" compress ho rahi hai...";images.push(await compressAdminImage(file));$("adminUploadBar").style.width=Math.round((i+1)/files.length*75)+"%";}data.imageUrls=images;data.imageUrl=images[0];$("adminUploadStatus").textContent="Photos ready. Saving product...";}
   if(id)await updateDoc(doc(db,"products",id),data);
   else{data.createdAt=serverTimestamp();await addDoc(collection(db,"products"),data);}
   $("adminUploadBar").style.width="100%";
@@ -310,8 +304,10 @@ $("adminSaveProduct").onclick=async()=>{
 };
 $("adminClearProduct").onclick=clearAdminProduct;
 $("adminLogout").onclick=async()=>{await signOut(auth);status("Admin logged out.");};
-$("adminProductsTab").onclick=()=>{$("adminProductsView").classList.remove("hidden");$("adminOrdersView").classList.add("hidden");};
-$("adminOrdersTab").onclick=async()=>{$("adminProductsView").classList.add("hidden");$("adminOrdersView").classList.remove("hidden");await loadAdminOrders();};
+function showAdminView(id){["adminProductsView","adminOrdersView","adminReviewsView"].forEach(x=>$(x).classList.toggle("hidden",x!==id));}
+$("adminProductsTab").onclick=()=>showAdminView("adminProductsView");
+$("adminOrdersTab").onclick=async()=>{showAdminView("adminOrdersView");await loadAdminOrders();};
+$("adminReviewsTab").onclick=async()=>{showAdminView("adminReviewsView");await loadAdminReviews();};
 async function loadAdminOrders(){
  try{
   const snap=await getDocs(query(collection(db,"orders"),orderBy("createdAt","desc")));
@@ -324,6 +320,11 @@ $("adminOrdersList").addEventListener("click",async e=>{
  try{await updateDoc(doc(db,"orders",id),{status:$("adminStatus-"+id).value});adminNotice("Order status updated.");await loadAdminOrders();}
  catch(err){adminNotice("Order update error: "+err.message);}
 });
+
+
+window.openFeedback=async productId=>{if(!currentUser){openLogin();status("Rating dene ke liye login karein.");return;}const raw=prompt("Rating 1 se 5 stars tak dein");if(raw===null)return;const rating=Number(raw);if(!Number.isInteger(rating)||rating<1||rating>5){status("1 se 5 ke beech rating dein.");return;}const comment=prompt("Apna feedback likhein (optional)")||"";try{await addDoc(collection(db,"reviews"),{productId,rating,comment:comment.slice(0,1000),customerId:currentUser.uid,customerEmail:currentUser.email||"",createdAt:serverTimestamp()});status("Thank you! Feedback submit ho gaya.");await loadProductReviews(productId);}catch(e){status("Feedback save error: "+e.message);}};
+async function loadProductReviews(productId){try{const snap=await getDocs(query(collection(db,"reviews"),where("productId","==",productId)));const rows=snap.docs.map(d=>d.data());const avg=rows.length?rows.reduce((a,r)=>a+Number(r.rating||0),0)/rows.length:0;const a=$("rating-"+productId),b=$("reviews-"+productId);if(a)a.textContent=rows.length?"★ "+avg.toFixed(1)+"/5 ("+rows.length+" ratings)":"No ratings yet";if(b)b.innerHTML=rows.slice(-3).reverse().map(r=>"<p>★ "+Number(r.rating||0)+"/5 "+esc(r.comment||"")+"</p>").join("");}catch(e){console.warn("Ratings unavailable",e);}}
+async function loadAdminReviews(){try{const snap=await getDocs(collection(db,"reviews"));const rows=snap.docs.map(d=>d.data()).reverse();$("adminReviewsList").innerHTML=rows.map(r=>"<div class=\"orderline\"><b>"+esc(r.productId)+" — "+Number(r.rating||0)+"/5 ★</b><p>"+esc(r.comment||"No written comment")+"<br>"+esc(r.customerEmail||"Customer")+"</p></div>").join("")||"No feedback yet.";}catch(e){$("adminReviewsList").textContent="Feedback error: "+e.message;}}
 
 await loadProducts();renderCart();
 </script>
