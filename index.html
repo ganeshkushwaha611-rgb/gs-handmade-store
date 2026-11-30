@@ -378,12 +378,29 @@ $("adminOrdersList").addEventListener("click",async e=>{
 window.showWallet=async function(){if(!currentUser){openLogin();status("Wallet dekhne ke liye login karein.");return;}window.showCustomerSection("wallet");$("walletUid").textContent="Customer UID (admin credit ke liye): "+currentUser.uid;$("walletHistory").textContent="Loading wallet...";try{const ref=doc(db,"wallets",currentUser.uid);const snap=await getDoc(ref);const bal=snap.exists()?Number(snap.data().balance||0):0;$("walletBalance").textContent="Available Store Credit: "+money(bal);const tx=await getDocs(query(collection(db,"walletTransactions"),where("customerId","==",currentUser.uid)));const rows=tx.docs.map(d=>d.data()).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));$("walletHistory").innerHTML=rows.length?rows.map(t=>"<div class=orderline><b>+"+money(t.amount)+"</b><p>"+esc(t.reason||"Store credit")+"</p></div>").join(""):"No wallet credits yet.";}catch(e){$("walletHistory").textContent="Wallet load error: "+e.message;}};
 $("walletCreditButton").onclick=async function(){if(!isAdmin)return;const uid=$("walletCustomerUid").value.trim(),amount=Number($("walletCreditAmount").value),reason=$("walletCreditReason").value.trim();if(!uid||!Number.isFinite(amount)||amount<=0||!reason){$("walletAdminMsg").textContent="UID, amount aur reason bharein.";return;}const btn=$("walletCreditButton");btn.disabled=true;try{const walletRef=doc(db,"wallets",uid),ledgerRef=doc(collection(db,"walletTransactions"));await runTransaction(db,async tx=>{const snap=await tx.get(walletRef);const old=snap.exists()?Number(snap.data().balance||0):0;tx.set(walletRef,{customerId:uid,balance:old+amount,updatedAt:serverTimestamp()},{merge:true});tx.set(ledgerRef,{customerId:uid,amount:amount,reason:reason,createdAt:serverTimestamp(),createdBy:currentUser.uid});});$("walletAdminMsg").textContent="Wallet credit added successfully.";$("walletCustomerUid").value="";$("walletCreditAmount").value="";$("walletCreditReason").value="";}catch(e){$("walletAdminMsg").textContent="Credit failed: "+e.message;}finally{btn.disabled=false;}};
 window.openFeedback=async productId=>{if(!currentUser){openLogin();status("Rating dene ke liye login karein.");return;}const raw=prompt("Rating 1 se 5 stars tak dein");if(raw===null)return;const rating=Number(raw);if(!Number.isInteger(rating)||rating<1||rating>5){status("1 se 5 ke beech rating dein.");return;}const customerName=(prompt("Apna naam likhein (review par yahi naam dikhega)")||"").trim();if(!customerName){status("Review ke liye apna naam enter karein.");return;}const comment=prompt("Apna feedback likhein (optional)")||"";try{await addDoc(collection(db,"reviews"),{productId,rating,comment:comment.slice(0,1000),customerName:customerName.slice(0,80),customerId:currentUser.uid,customerEmail:currentUser.email||"",createdAt:serverTimestamp()});status("Thank you! Feedback submit ho gaya.");await loadProductReviews(productId);}catch(e){status("Feedback save error: "+e.message);}};
+window.showReviewerProfile=async function(customerId,customerName){
+ const old=$("reviewerProfileModal");if(old)old.remove();
+ const modal=document.createElement("div");modal.id="reviewerProfileModal";
+ modal.style.cssText="position:fixed;inset:0;background:#0008;z-index:30;display:flex;align-items:center;justify-content:center;padding:18px";
+ modal.innerHTML="<div style='background:#fff;width:min(360px,100%);padding:22px;border-radius:16px;box-shadow:0 12px 40px #0003;text-align:center'><div style='width:64px;height:64px;border-radius:50%;background:#fff0f5;display:grid;place-items:center;font-size:30px;margin:0 auto 12px'>👤</div><h2 id='reviewerProfileName' style='margin:0 0 8px'></h2><p id='reviewerProfileStats' class='muted'>Loading customer profile...</p><button type='button' id='closeReviewerProfile'>Close</button></div>";
+ document.body.appendChild(modal);
+ $("reviewerProfileName").textContent=customerName||"GS Handmade Customer";
+ $("closeReviewerProfile").onclick=()=>modal.remove();
+ modal.addEventListener("click",e=>{if(e.target===modal)modal.remove();});
+ try{
+  const snap=await getDocs(collection(db,"reviews"));
+  const all=snap.docs.map(d=>d.data());
+  const mine=customerId?all.filter(r=>r.customerId===customerId):[];
+  const count=mine.length||1;
+  const avg=mine.length?mine.reduce((sum,r)=>sum+Number(r.rating||0),0)/mine.length:null;
+  $("reviewerProfileStats").textContent=mine.length?("Customer reviewer · "+count+" review"+(count===1?"":"s")+" · Average rating "+avg.toFixed(1)+"/5"):"GS Handmade customer · Review contributor";
+ }catch(e){$("reviewerProfileStats").textContent="GS Handmade customer · Customer profile details are private.";}
+};
 async function loadProductReviews(productId){
  const targets=()=>[$("reviews-"+productId),$("detail-reviews-"+productId)].filter(Boolean);
  const show=(html)=>targets().forEach(el=>el.innerHTML=html);
  show("<span class='muted'>Loading customer feedback...</span>");
  try{
-  // Read the public reviews collection and filter locally to avoid query/index issues.
   const snap=await getDocs(collection(db,"reviews"));
   const rows=snap.docs.map(d=>d.data()).filter(r=>String(r.productId)===String(productId)).sort((x,y)=>{
    const tx=x.createdAt&&x.createdAt.toMillis?x.createdAt.toMillis():0;
@@ -399,7 +416,9 @@ async function loadProductReviews(productId){
    const n=Math.max(0,Math.min(5,Number(r.rating)||0));
    const stars="★".repeat(n)+"☆".repeat(5-n);
    const comment=String(r.comment||"").trim();
-   return "<div class='orderline' style='margin:10px 0;padding:12px;border:1px solid var(--border,#ddd);border-radius:10px'><b style='color:#d99a00'>"+stars+"</b><div style='font-weight:700;margin:5px 0>'"+(comment?"<p style='margin:6px 0'>"+esc(comment)+"</p>":"<p class='muted' style='margin:6px 0'>Rated this product</p>")+"</div>";
+   const name=String(r.customerName||"GS Handmade Customer");
+   const customerId=String(r.customerId||"");
+   return "<div class='orderline' style='margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:10px'><div style='display:flex;align-items:center;gap:8px;flex-wrap:wrap'><button type='button' class='secondary' style='padding:5px 10px;font-size:14px' data-reviewer-id='"+esc(customerId)+"' data-reviewer-name='"+esc(name)+"'>"+esc(name)+"</button><span style='color:#d99a00;font-weight:700'>"+stars+"</span></div>"+(comment?"<p style='margin:8px 0 0'>"+esc(comment)+"</p>":"<p class='muted' style='margin:8px 0 0'>Rated this product</p>")+"</div>";
   }).join(""):"<p class='muted'>Be the first to review this product.</p>";
   show(reviewHtml);
  }catch(e){
@@ -408,6 +427,10 @@ async function loadProductReviews(productId){
   show("<p class='muted'>Feedback load error: "+esc(msg)+"</p><button class='secondary' onclick='loadProductReviews("+JSON.stringify(String(productId))+")'>Retry</button>");
  }
 }
+document.addEventListener("click",e=>{
+ const button=e.target.closest("[data-reviewer-id]");
+ if(button)window.showReviewerProfile(button.dataset.reviewerId||"",button.dataset.reviewerName||"GS Handmade Customer");
+});
 async function loadAdminReviews(){try{const snap=await getDocs(collection(db,"reviews"));const rows=snap.docs.map(d=>d.data()).reverse();$("adminReviewsList").innerHTML=rows.map(r=>"<div class=\"orderline\"><b>"+esc(r.productId)+" — "+Number(r.rating||0)+"/5 ★</b><p>"+"<b>Customer:</b> "+esc(r.customerName||"Name not provided")+"<br>"+esc(r.comment||"No written comment")+"<br>"+esc(r.customerEmail||"")+"</p></div>").join("")||"No feedback yet.";}catch(e){$("adminReviewsList").textContent="Feedback error: "+e.message;}}
 
 await loadProducts();renderCart();
