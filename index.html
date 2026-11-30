@@ -226,7 +226,7 @@ onAuthStateChanged(auth,async user=>{
  $("adminDashboard").classList.toggle("hidden",!isAdmin);
  $("customerMain").classList.toggle("hidden",isAdmin);
  $("customerNav").classList.toggle("hidden",isAdmin);
- $("loginTop").classList.toggle("hidden",isAdmin);
+ $("loginTop").classList.add("hidden");
  $("siteFooter").classList.toggle("hidden",isAdmin);
  $("loginTop").textContent=user?"My Account":"Login";
  $("profileButton")?.querySelector(".profile-label") && ($("profileButton").querySelector(".profile-label").textContent=user?(user.displayName||user.email?.split("@")[0]||"Profile"):"Profile");
