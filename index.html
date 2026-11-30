@@ -73,7 +73,8 @@ footer{text-align:center;background:#392923;color:#fff;padding:25px;margin-top:3
    <label>Price (₹)</label><input id="pPrice" type="number" min="1" placeholder="499">
    <label>Description</label><textarea id="pDesc" rows="3" placeholder="Product details"></textarea>
    <label>Product image</label><input id="pImage" type="file" accept="image/*">
-   <button onclick="saveProduct()">Save Product</button><button class="secondary" onclick="resetProductForm()">Clear</button>
+   <button id="saveProductBtn" onclick="saveProduct()">Save Product</button><button class="secondary" onclick="resetProductForm()">Clear</button>
+   <p id="productStatus" class="muted" role="status" aria-live="polite"></p>
    <p class="muted">Images are uploaded to Firebase Storage. Add a product photo before saving for best results.</p>
    <div id="adminProducts" class="grid"></div>
   </div>
@@ -168,18 +169,26 @@ window.placeOrder=async()=>{
   window.open(`https://wa.me/${WA_NUMBER}?text=${msg}`,"_blank");cart=[];renderCart();status("Order saved. WhatsApp confirmation opened.");
  }catch(e){status("Order save nahi hua: "+e.message)}
 };
-window.showAdminTab=tab=>{$("manageTab").classList.toggle("hidden",tab!=="manage");$("ordersTab").classList.toggle("hidden",tab!=="orders");if(tab==="orders")loadOrders()};
-window.saveProduct=async()=>{
- if(!isAdmin)return status("Admin login required.");
- const id=$("editId").value,name=$("pName").value.trim(),price=Number($("pPrice").value),description=$("pDesc").value.trim(),file=$("pImage").files[0];
- if(!name||!price||price<1)return status("Product name aur valid price bharein.");
- try{
-  let imageUrl="";
-  if(file){const path=`products/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g,"_")}`;const rr=ref(storage,path);await uploadBytes(rr,file);imageUrl=await getDownloadURL(rr)}
-  const data={name,price,description,updatedAt:serverTimestamp()};
-  if(imageUrl)data.imageUrl=imageUrl;
-  if(id)await updateDoc(doc(db,"products",id),data);else{if(!imageUrl)throw new Error("Naye product ke liye image upload karein.");data.createdAt=serverTimestamp();await addDoc(collection(db,"products"),data)}
-  resetProductForm();await loadProducts();await loadAdminProducts();status("Product saved successfully.");
+window.showAdminTab=tab=>{$("manageTab").classList.toggle("hidden",tab!=="mawindow.saveProduct=async()=>{
+  const msg=(t)=>{ $("productStatus").textContent=t; status(t); };
+  const btn=$("saveProductBtn");
+  if(!isAdmin){msg("Admin login required. admin@gshandmade.com se login karein.");return;}
+  const id=$("editId").value,name=$("pName").value.trim(),price=Number($("pPrice").value),description=$("pDesc").value.trim(),file=$("pImage").files[0];
+  if(!name||!price||price<1){msg("Product name aur valid price bharein.");return;}
+  if(!id&&!file){msg("Naye product ke liye image select karein.");return;}
+  btn.disabled=true;btn.textContent="Saving...";
+  msg("Saving product... Please wait.");
+  try{
+   let imageUrl="";
+   if(file){const path=`products/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g,"_")}`;const rr=ref(storage,path);await uploadBytes(rr,file);imageUrl=await getDownloadURL(rr)}
+   const data={name,price,description,updatedAt:serverTimestamp()};
+   if(imageUrl)data.imageUrl=imageUrl;
+   if(id)await updateDoc(doc(db,"products",id),data);else{data.createdAt=serverTimestamp();await addDoc(collection(db,"products"),data)}
+   resetProductForm();await loadProducts();await loadAdminProducts();msg("Product saved successfully. Website Products section check karein.");
+  }catch(e){msg("Save error: "+(e.code?e.code+" — ":"")+e.message);console.error("GS Handmade product save failed:",e)}
+  finally{btn.disabled=false;btn.textContent="Save Product";}
+};
+roducts();status("Product saved successfully.");
  }catch(e){status("Save error: "+e.message)}
 };
 window.editProduct=id=>{const p=products.find(x=>x.id===id);if(!p)return;$("editId").value=id;$("pName").value=p.name;$("pPrice").value=p.price;$("pDesc").value=p.description||"";$("formTitle").textContent="Edit Product (image optional)";window.scrollTo({top:$("admin").offsetTop,behavior:"smooth"})};
