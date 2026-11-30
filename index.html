@@ -60,7 +60,7 @@ footer{background:#2e2029}
 <body>
 <header id="siteHeader">
  <div class="logo">GS Handmade ❤️</div>
- <nav id="customerNav"><a href="#home">Home</a><a href="#products">Products</a></nav>
+ <nav id="customerNav"><a href="#home" onclick="showCustomerHome()">Home</a><a href="#products">Products</a></nav>
  <div class="profile-wrap" id="profileWrap">
   <button id="profileButton" class="profile-button" type="button" onclick="toggleProfileMenu()" aria-label="Open profile menu" aria-expanded="false"><span class="profile-avatar" aria-hidden="true">👤</span><span class="profile-label">Profile</span><span aria-hidden="true">▾</span></button>
   <div id="profileMenu" class="profile-menu hidden">
@@ -160,6 +160,7 @@ function money(n){return "₹"+Number(n||0).toLocaleString("en-IN")}
 window.toggleProfileMenu=()=>{const menu=$("profileMenu"),btn=$("profileButton");if(!menu||!btn)return;const opening=menu.classList.contains("hidden");menu.classList.toggle("hidden",!opening);btn.setAttribute("aria-expanded",String(opening));};
 window.closeProfileMenu=()=>{const menu=$("profileMenu"),btn=$("profileButton");menu?.classList.add("hidden");btn?.setAttribute("aria-expanded","false");};
 window.showCustomerSection=id=>{["home","trustStrip","products","productDetailView","wallet","myOrders","cart","about","policies","contact"].forEach(x=>$(x)?.classList.add("hidden"));$(id)?.classList.remove("hidden");$(id)?.scrollIntoView({behavior:"smooth",block:"start"});};
+window.showCustomerHome=()=>{["home","trustStrip","productDetailView","wallet","myOrders","cart","about","policies","contact"].forEach(x=>$(x)?.classList.add("hidden"));$("products")?.classList.remove("hidden");history.replaceState({},"",location.pathname+location.search);window.scrollTo({top:0,behavior:"smooth"});};
 document.addEventListener("click",e=>{if(!$("profileWrap")?.contains(e.target))window.closeProfileMenu();});
 window.openLogin=()=>{$("loginModal").classList.remove("hidden");$("loginModal").style.display="flex";$("loginMsg").textContent=""};
 window.handleAccountClick=()=>{if(currentUser){if(confirm("Logout from GS Handmade?"))window.logout();}else window.openLogin();};
