@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "GS Handmade",
+  "short_name": "GS Handmade",
+  "description": "Thoughtful handcrafted gifts and unique creations.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f7f4ed",
+  "theme_color": "#24483d",
+  "icons": [
+    { "src": "./icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
