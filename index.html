@@ -104,6 +104,17 @@ footer h3{font-family:Georgia,serif!important;letter-spacing:.5px!important}
  #productSearch{margin-bottom:18px!important}
 }
 
+
+/* Product photo lightbox with zoom controls */
+#gsPhotoZoom{position:fixed;inset:0;z-index:1000;background:rgba(12,18,15,.96);display:none;align-items:center;justify-content:center;padding:58px 12px 76px}
+#gsPhotoZoom.open{display:flex}
+#gsPhotoZoom img{max-width:100%;max-height:100%;object-fit:contain;transform:scale(1);transition:transform .18s ease;touch-action:pan-x pan-y}
+#gsPhotoZoom .zoom-tools{position:absolute;top:14px;right:14px;display:flex;gap:8px}
+#gsPhotoZoom button{min-width:42px;height:42px;padding:8px 12px;background:#f8f5ec!important;color:#24483d!important;border:1px solid #b69a63!important;border-radius:3px!important;font:700 18px Arial,sans-serif!important}
+#gsPhotoZoom .zoom-close{position:absolute;top:14px;left:14px}
+#gsPhotoZoom .zoom-hint{position:absolute;bottom:22px;left:0;right:0;text-align:center;color:#eee9dd;font:12px Arial,sans-serif;letter-spacing:.4px}
+#productList .photo img,.detail-gallery img{cursor:zoom-in}
+
 </style>
 </head>
 <body>
@@ -491,6 +502,33 @@ document.addEventListener("click",e=>{
  if(button)window.showReviewerProfile(button.dataset.reviewerId||"",button.dataset.reviewerName||"GS Handmade Customer");
 });
 async function loadAdminReviews(){try{const snap=await getDocs(collection(db,"reviews"));const rows=snap.docs.map(d=>d.data()).reverse();$("adminReviewsList").innerHTML=rows.map(r=>"<div class=\"orderline\"><b>"+esc(r.productId)+" — "+Number(r.rating||0)+"/5 ★</b><p>"+"<b>Customer:</b> "+esc(r.customerName||"Name not provided")+"<br>"+esc(r.comment||"No written comment")+"<br>"+esc(r.customerEmail||"")+"</p></div>").join("")||"No feedback yet.";}catch(e){$("adminReviewsList").textContent="Feedback error: "+e.message;}}
+
+
+/* Tap any product photo to view it large and zoom in */
+(function(){
+ let scale=1;
+ function setScale(next){scale=Math.max(1,Math.min(4,next));const img=document.querySelector("#gsPhotoZoom img");if(img)img.style.transform="scale("+scale+")";}
+ function close(){const box=document.getElementById("gsPhotoZoom");if(box)box.classList.remove("open");setScale(1);}
+ document.addEventListener("click",function(e){
+  const photo=e.target.closest(".detail-gallery img, #productList .photo img");
+  if(!photo)return;
+  e.preventDefault();e.stopPropagation();
+  let box=document.getElementById("gsPhotoZoom");
+  if(!box){
+   box=document.createElement("div");box.id="gsPhotoZoom";
+   box.innerHTML='<button type="button" class="zoom-close" aria-label="Close photo">×</button><div class="zoom-tools"><button type="button" data-zoom="out" aria-label="Zoom out">−</button><button type="button" data-zoom="reset" aria-label="Reset zoom">↺</button><button type="button" data-zoom="in" aria-label="Zoom in">+</button></div><img alt="Product photo enlarged"><div class="zoom-hint">Tap + to zoom · Double-tap photo to zoom · Pinch supported by device</div>';
+   document.body.appendChild(box);
+   box.addEventListener("click",ev=>{if(ev.target===box||ev.target.closest(".zoom-close"))close();});
+   box.querySelector('[data-zoom="in"]').onclick=()=>setScale(scale+.5);
+   box.querySelector('[data-zoom="out"]').onclick=()=>setScale(scale-.5);
+   box.querySelector('[data-zoom="reset"]').onclick=()=>setScale(1);
+   box.querySelector("img").ondblclick=()=>setScale(scale>1?1:2);
+   document.addEventListener("keydown",ev=>{if(ev.key==="Escape")close();});
+  }
+  const enlarged=box.querySelector("img");enlarged.src=photo.src;enlarged.alt=photo.alt||"GS Handmade product photo";
+  setScale(1);box.classList.add("open");
+ });
+})();
 
 await loadProducts();renderCart();
 </script>
