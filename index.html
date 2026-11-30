@@ -52,13 +52,29 @@ button.secondary{background:#fce8f0;color:#9d2459}
 .panel{border-radius:15px}
 footer{background:#2e2029}
 @media(max-width:650px){header{flex-direction:row;align-items:center;flex-wrap:wrap}nav{order:3;width:100%;overflow:auto;flex-wrap:nowrap;padding:5px 0}nav a{white-space:nowrap}.hero{min-height:240px;padding:30px 22px}.trust{grid-template-columns:repeat(2,1fr)}#productList{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.photo{height:155px}.card{padding:9px}}
+
+/* Customer profile menu */
+.profile-wrap{position:relative;margin-left:auto;flex-shrink:0}.profile-button{display:flex;align-items:center;gap:8px;background:#fff7fa!important;color:#9d2459!important;border:1px solid #f2d6e3;padding:6px 12px 6px 7px;border-radius:28px}.profile-avatar{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#f8dce8;font-size:20px;border:2px solid #fff}.profile-label{font-size:14px}.profile-menu{position:absolute;right:0;top:calc(100% + 10px);width:220px;background:#fff;border:1px solid #f0dce5;border-radius:14px;box-shadow:0 12px 35px #45203320;padding:9px;z-index:20}.profile-menu-title{font-weight:800;color:#9d2459;padding:10px 11px;border-bottom:1px solid #f4e7ed;margin-bottom:5px}.profile-menu a{display:block;padding:11px;border-radius:9px;color:#39313a;font-size:14px}.profile-menu a:hover{background:#fff1f6}.profile-login-action{width:100%;margin-top:7px}.profile-wrap .hidden{display:none!important}@media(max-width:650px){.profile-wrap{margin-left:auto}.profile-menu{right:0}#customerNav{order:3;width:auto;flex:1}header{gap:10px}}
 </style>
 </head>
 <body>
 <header id="siteHeader">
  <div class="logo">GS Handmade ❤️</div>
- <nav id="customerNav"><a href="#home">Home</a><a href="#products">Products</a><a href="#cart">Cart</a><a href="#wallet" onclick="showWallet()">My Wallet</a><a href="#myOrders" onclick="showMyOrders()">My Orders</a><a href="#about">About</a><a href="#contact">Contact</a></nav>
- <button id="loginTop" onclick="handleAccountClick()">Login</button>
+ <nav id="customerNav"><a href="#home">Home</a><a href="#products">Products</a></nav>
+ <div class="profile-wrap" id="profileWrap">
+  <button id="profileButton" class="profile-button" type="button" onclick="toggleProfileMenu()" aria-label="Open profile menu" aria-expanded="false"><span class="profile-avatar" aria-hidden="true">👤</span><span class="profile-label">Profile</span><span aria-hidden="true">▾</span></button>
+  <div id="profileMenu" class="profile-menu hidden">
+   <div class="profile-menu-title">My Account</div>
+   <a href="#cart" onclick="closeProfileMenu()">🛒 My Cart</a>
+   <a href="#wallet" onclick="closeProfileMenu();showWallet()">👛 My Wallet</a>
+   <a href="#myOrders" onclick="closeProfileMenu();showMyOrders()">📦 My Orders</a>
+   <a href="#about" onclick="closeProfileMenu()">❤️ About Us</a>
+   <a href="#policies" onclick="closeProfileMenu()">📋 Policies</a>
+   <a href="#contact" onclick="closeProfileMenu()">💬 Contact Us</a>
+   <button id="profileLoginAction" class="profile-login-action" onclick="closeProfileMenu();handleAccountClick()">Login / My Account</button>
+  </div>
+ </div>
+ <button id="loginTop" class="hidden" onclick="handleAccountClick()">Login</button>
 </header>
 <main id="customerMain">
  <div id="status"></div>
@@ -139,6 +155,9 @@ try{cart=JSON.parse(localStorage.getItem("gs_cart")||"[]");}catch(e){cart=[];}
 const $=id=>document.getElementById(id);
 function status(msg){$("status").style.display="block";$("status").textContent=msg;setTimeout(()=>$("status").style.display="none",5000)}
 function money(n){return "₹"+Number(n||0).toLocaleString("en-IN")}
+window.toggleProfileMenu=()=>{const menu=$("profileMenu"),btn=$("profileButton");if(!menu||!btn)return;const opening=menu.classList.contains("hidden");menu.classList.toggle("hidden",!opening);btn.setAttribute("aria-expanded",String(opening));};
+window.closeProfileMenu=()=>{const menu=$("profileMenu"),btn=$("profileButton");menu?.classList.add("hidden");btn?.setAttribute("aria-expanded","false");};
+document.addEventListener("click",e=>{if(!$("profileWrap")?.contains(e.target))window.closeProfileMenu();});
 window.openLogin=()=>{$("loginModal").classList.remove("hidden");$("loginModal").style.display="flex";$("loginMsg").textContent=""};
 window.handleAccountClick=()=>{if(currentUser){if(confirm("Logout from GS Handmade?"))window.logout();}else window.openLogin();};
 window.closeLogin=()=>{$("loginModal").classList.add("hidden");$("loginModal").style.display="none"};
@@ -205,6 +224,8 @@ onAuthStateChanged(auth,async user=>{
  $("loginTop").classList.toggle("hidden",isAdmin);
  $("siteFooter").classList.toggle("hidden",isAdmin);
  $("loginTop").textContent=user?"My Account":"Login";
+ $("profileButton")?.querySelector(".profile-label") && ($("profileButton").querySelector(".profile-label").textContent=user?(user.displayName||user.email?.split("@")[0]||"Profile"):"Profile");
+ $("profileLoginAction") && ($("profileLoginAction").textContent=user?"Logout":"Login / My Account");
  if(isAdmin){$("adminSigned").textContent="Signed in: "+user.email;await loadAdminProducts();}
 });
 async function loadProducts(){
