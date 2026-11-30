@@ -85,24 +85,7 @@ footer{background:#2e2029}
   <h2>Contact Us</h2><div class="panel">WhatsApp: 7049251487<br>UPI ID: 7049251487@ybl<br><a href="https://wa.me/917049251487" target="_blank" rel="noopener">Chat on WhatsApp</a></div>
  </section>
 
- <section id="admin" class="panel hidden">
-  <h2>GS Handmade — Admin Panel</h2>
-  <p class="muted">Signed in: <span id="adminPhone"></span></p>
-  <div class="tabs"><button onclick="showAdminTab('manage')">Products</button><button class="secondary" onclick="showAdminTab('orders')">Orders</button><button class="secondary" onclick="logout()">Logout</button></div>
-  <div id="manageTab">
-   <h3 id="formTitle">Add New Product</h3>
-   <input id="editId" type="hidden">
-   <label>Product name</label><input id="pName" placeholder="e.g. Handmade Gift Item">
-   <label>Price (₹)</label><input id="pPrice" type="number" min="1" placeholder="499">
-   <label>Description</label><textarea id="pDesc" rows="3" placeholder="Product details"></textarea>
-   <label>Product image</label><input id="pImage" type="file" accept="image/*">
-   <button id="saveProductBtn" onclick="saveProduct()">Save Product</button><button class="secondary" onclick="resetProductForm()">Clear</button>
-   <p id="productStatus" class="muted" role="status" aria-live="polite"></p>
-   <p class="muted">Images are uploaded to Firebase Storage. Add a product photo before saving for best results.</p>
-   <div id="adminProducts" class="grid"></div>
-  </div>
-  <div id="ordersTab" class="hidden"><h3>Customer Orders</h3><div id="ordersList">Loading orders...</div></div>
- </section>
+
 </main>
 
 <div id="loginModal" class="hidden" style="position:fixed;inset:0;background:#0009;z-index:10;display:flex;align-items:center;justify-content:center;padding:16px">
@@ -133,7 +116,7 @@ const firebaseConfig = {
  measurementId:"G-N2ES63XYMW"
 };
 const app=initializeApp(firebaseConfig), auth=getAuth(app), db=getFirestore(app), storage=getStorage(app);
-const ADMIN_EMAILS=["admin@gshandmade.com"]; // Admin access is also restricted by Firestore and Storage Rules.
+const ADMIN_EMAILS=["admin@gshandmade.com"];
 const WA_NUMBER="917049251487";
 let currentUser=null, isAdmin=false, authMode="login", products=[], cart=[];
 try{cart=JSON.parse(localStorage.getItem("gs_cart")||"[]");}catch(e){cart=[];}
@@ -162,8 +145,8 @@ window.loginUser=async()=>{
   action.disabled=true;
   action.textContent=authMode==="signup"?"Creating account...":"Logging in...";
   message.textContent="";
+  if(ADMIN_EMAILS.includes(email))throw new Error("Admin login customer website par nahi hota. Admin ke liye /admin.html kholein.");
   if(authMode==="signup"){
-   if(ADMIN_EMAILS.includes(email))throw new Error("Admin account website par create nahi hoga. Admin account Firebase Authentication se manually banayein.");
    await createUserWithEmailAndPassword(auth,email,password);
    status("Customer account created successfully.");
   }else{
@@ -198,10 +181,9 @@ window.logout=async()=>{
  }
 };
 onAuthStateChanged(auth,async user=>{
- currentUser=user;isAdmin=!!(user&&ADMIN_EMAILS.includes((user.email||"").toLowerCase()));
+ if(user&&ADMIN_EMAILS.includes((user.email||"").toLowerCase())){await signOut(auth);status("Admin account ke liye /admin.html use karein.");return;}
+ currentUser=user;
  $("loginTop").textContent=user?"My Account":"Login";
- $("admin").classList.toggle("hidden",!isAdmin);
- if(isAdmin){$("adminPhone").textContent=user.email;await loadAdminProducts();}
 });
 async function loadProducts(){
  try{
@@ -236,65 +218,6 @@ window.placeOrder=async()=>{
  }catch(e){status("Order save nahi hua: "+e.message)}
 };
 window.showMyOrders=async()=>{if(!currentUser){openLogin();status("Order history dekhne ke liye login karein.");return;}$("myOrders").classList.remove("hidden");$("myOrdersList").textContent="Loading...";try{const snap=await getDocs(query(collection(db,"orders"),where("customerId","==",currentUser.uid)));const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));$("myOrdersList").innerHTML=rows.length?rows.map(o=>`<div class="orderline"><b>${esc((o.items||[]).map(i=>i.name).join(", "))} — ${money(o.total)}</b><p>Status: ${esc(o.status||"New")}<br>Order date: ${o.createdAt?.toDate?o.createdAt.toDate().toLocaleString("en-IN"):"Just placed"}</p></div>`).join(""):"You have not placed any orders yet.";}catch(e){$("myOrdersList").textContent="Order history error: "+e.message;}document.getElementById("myOrders").scrollIntoView({behavior:"smooth"});};
-window.showAdminTab=tab=>{
- $("manageTab").classList.toggle("hidden",tab!=="manage");
- $("ordersTab").classList.toggle("hidden",tab!=="orders");
- if(tab==="orders")loadOrders();
-};
-async function optimizeProductImage(file){
- const bitmap=await createImageBitmap(file);
- const max=1400,scale=Math.min(1,max/Math.max(bitmap.width,bitmap.height));
- const canvas=document.createElement("canvas");
- canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);
- const ctx=canvas.getContext("2d",{alpha:false});
- ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
- const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error("Image compression failed.")),"image/webp",0.78));
- return new File([blob],file.name.replace(/\.[^.]+$/,"")+".webp",{type:"image/webp"});
-}
-window.saveProduct=async()=>{
- const msg=t=>{$("productStatus").textContent=t;status(t)};
- const btn=$("saveProductBtn");
- if(!isAdmin){msg("Admin login required. admin@gshandmade.com se login karein.");return;}
- const id=$("editId").value,name=$("pName").value.trim(),price=Number($("pPrice").value),description=$("pDesc").value.trim(),file=$("pImage").files[0];
- if(!name||!price||price<1){msg("Product name aur valid price bharein.");return;}
- if(!id&&!file){msg("Naye product ke liye image select karein.");return;}
- btn.disabled=true;btn.textContent="Saving...";
- msg("Saving product... Please wait.");
- try{
-  let imageUrl="";
-  if(file){
-   if(!file.type.startsWith("image/"))throw new Error("Please select an image file.");
-   if(file.size>12*1024*1024)throw new Error("Image 12 MB se chhoti honi chahiye.");
-   msg("Image optimize ho rahi hai...");
-   const optimized=await optimizeProductImage(file);
-   const path=`products/${Date.now()}-${Math.random().toString(36).slice(2,8)}.webp`;
-   const task=uploadBytesResumable(ref(storage,path),optimized,{contentType:"image/webp"});
-   msg("Uploading image: 0%");
-   await new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>{task.cancel();reject(new Error("Upload timeout. Internet speed check karein."));},45000);
-    task.on("state_changed",s=>msg("Uploading image: "+Math.round(s.bytesTransferred/s.totalBytes*100)+"%"),e=>{clearTimeout(timer);reject(e)},()=>{clearTimeout(timer);resolve()});
-   });
-   imageUrl=await getDownloadURL(task.snapshot.ref);
-  }
-  const data={name,price,description,updatedAt:serverTimestamp()};
-  if(imageUrl)data.imageUrl=imageUrl;
-  if(id)await updateDoc(doc(db,"products",id),data);
-  else{data.createdAt=serverTimestamp();await addDoc(collection(db,"products"),data);}
-  resetProductForm();await loadProducts();await loadAdminProducts();
-  msg("Product saved successfully. Website Products section check karein.");
- }catch(e){msg("Save error: "+(e.code?e.code+" — ":"")+e.message);console.error("GS Handmade product save failed:",e);}
- finally{btn.disabled=false;btn.textContent="Save Product";}
-};
-window.editProduct=id=>{const p=products.find(x=>x.id===id);if(!p)return;$("editId").value=id;$("pName").value=p.name;$("pPrice").value=p.price;$("pDesc").value=p.description||"";$("formTitle").textContent="Edit Product (image optional)";window.scrollTo({top:$("admin").offsetTop,behavior:"smooth"})};
-window.deleteProduct=async id=>{if(!isAdmin||!confirm("Delete this product?"))return;try{await deleteDoc(doc(db,"products",id));await loadProducts();await loadAdminProducts();status("Product deleted.")}catch(e){status(e.message)}};
-window.resetProductForm=()=>{$("editId").value="";$("pName").value="";$("pPrice").value="";$("pDesc").value="";$("pImage").value="";$("formTitle").textContent="Add New Product"};
-async function loadAdminProducts(){await loadProducts();$("adminProducts").innerHTML=products.map(p=>`<div class="card"><b>${esc(p.name)}</b><p>${money(p.price)}</p><button class="secondary" onclick="editProduct('${p.id}')">Edit</button> <button class="danger" onclick="deleteProduct('${p.id}')">Delete</button></div>`).join("")}
-async function loadOrders(){
- try{const snap=await getDocs(query(collection(db,"orders"),orderBy("createdAt","desc")));const rows=snap.docs.map(d=>({id:d.id,...d.data()}));
- $("ordersList").innerHTML=rows.length?rows.map(o=>`<div class="orderline"><b>${esc(o.name||"Customer")} — ${money(o.total)}</b><p>${esc(o.customerEmail||"")}<br>${esc(o.address||"")}<br>Items: ${(o.items||[]).map(i=>esc(i.name)).join(", ")}<br>Status: ${esc(o.status||"New")}</p><select id="st-${o.id}"><option ${o.status==="New"?"selected":""}>New</option><option ${o.status==="Confirmed"?"selected":""}>Confirmed</option><option ${o.status==="Shipped"?"selected":""}>Shipped</option><option ${o.status==="Delivered"?"selected":""}>Delivered</option><option ${o.status==="Cancelled"?"selected":""}>Cancelled</option></select><button onclick="updateOrderStatus('${o.id}')">Update status</button></div>`).join(""):"No orders yet.";
- }catch(e){$("ordersList").textContent="Orders load error: "+e.message}
-}
-window.updateOrderStatus=async id=>{try{await updateDoc(doc(db,"orders",id),{status:$("st-"+id).value});status("Order status updated.");await loadOrders()}catch(e){status(e.message)}};
 await loadProducts();renderCart();
 </script>
 </body>
