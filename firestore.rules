@@ -16,7 +16,20 @@ service cloud.firestore {
         && request.resource.data.customerId == request.auth.uid
         && request.resource.data.customerEmail == request.auth.token.email
         && request.resource.data.status == 'New'
-        && request.resource.data.keys().hasAll(['customerId','customerEmail','name','address','items','total','status','createdAt']);
+        && request.resource.data.mobile is string
+        && request.resource.data.mobile.matches('^[6-9][0-9]{9}
+      allow read: if isAdmin() || (signedIn() && resource.data.customerId == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+})
+        && request.resource.data.paymentMethod in ['COD', 'UPI']
+        && (request.resource.data.paymentMethod != 'COD' || request.resource.data.total >= 199)
+        && request.resource.data.keys().hasAll(['customerId','customerEmail','name','mobile','address','items','total','paymentMethod','paymentStatus','status','createdAt']);
       allow read: if isAdmin() || (signedIn() && resource.data.customerId == request.auth.uid);
       allow update, delete: if isAdmin();
     }
