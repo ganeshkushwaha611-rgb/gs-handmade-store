@@ -65,7 +65,7 @@ footer{background:#2e2029}
  <div class="profile-wrap" id="profileWrap">
   <button id="profileButton" class="profile-button" type="button" onclick="openProfile()" aria-label="Open profile or login" aria-expanded="false"><span class="profile-avatar" aria-hidden="true">👤</span><span class="profile-label">Profile</span><span aria-hidden="true">▾</span></button>
   <div id="profileMenu" class="profile-menu hidden">
-   <div class="profile-menu-title">My Account</div>
+   <div class="profile-menu-title" id="profileMenuTitle">My Account</div>
    <a href="#cart" onclick="closeProfileMenu();showCustomerSection('cart')">🛒 My Cart</a>
    <a href="#wallet" onclick="closeProfileMenu();showWallet()">👛 My Wallet</a>
    <a href="#myOrders" onclick="closeProfileMenu();showMyOrders()">📦 My Orders</a>
@@ -126,6 +126,7 @@ footer{background:#2e2029}
 <div id="loginModal" class="hidden" style="position:fixed;inset:0;background:#0009;z-index:10;display:flex;align-items:center;justify-content:center;padding:16px">
  <div class="panel" style="width:min(420px,100%)">
   <h2 id="loginTitle">Login to GS Handmade</h2><p class="muted">Apne account se login karein ya naya customer account banayein.</p>
+  <div id="signupNameWrap" class="hidden"><label>Customer Name</label><input id="signupName" type="text" maxlength="60" autocomplete="name" placeholder="Enter your full name"></div>
   <label>Email Address</label><input id="email" type="email" autocomplete="username" placeholder="Enter your email address">
   <label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Enter password">
   <button id="authAction" onclick="loginUser()">Login</button>
@@ -137,7 +138,7 @@ footer{background:#2e2029}
 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
-import {getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+import {getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail, updateProfile} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {getFirestore, collection, addDoc, getDocs, doc, updateDoc, deleteDoc, query, where, orderBy, serverTimestamp, getDoc, runTransaction} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
 const firebaseConfig = {
@@ -171,6 +172,7 @@ window.resetPassword=async()=>{const email=$("email").value.trim();if(!email){$(
 window.toggleAuthMode=()=>{
  authMode=authMode==="login"?"signup":"login";
  $("loginTitle").textContent=authMode==="login"?"Login to GS Handmade":"Create Customer Account";
+ $("signupNameWrap").classList.toggle("hidden",authMode!=="signup");
  $("authAction").textContent=authMode==="login"?"Login":"Create Account";
  $("authSwitch").textContent=authMode==="login"?"Create Customer Account":"Back to Login";
  $("password").autocomplete=authMode==="login"?"current-password":"new-password";
@@ -182,13 +184,16 @@ window.loginUser=async()=>{
   const email=$("email").value.trim().toLowerCase();
   const password=$("password").value;
   if(!email||!password)throw new Error("Email address aur password dono bharein.");
+  const signupName=$("signupName").value.trim();
+  if(authMode==="signup"&&!signupName)throw new Error("Apna customer name enter karein.");
   if(authMode==="signup"&&password.length<6)throw new Error("Password kam se kam 6 characters ka hona chahiye.");
   action.disabled=true;
   action.textContent=authMode==="signup"?"Creating account...":"Logging in...";
   message.textContent="";
   if(authMode==="signup"&&ADMIN_EMAILS.includes(email))throw new Error("Admin email se customer account nahi banaya ja sakta.");
   if(authMode==="signup"){
-   await createUserWithEmailAndPassword(auth,email,password);
+   const credential=await createUserWithEmailAndPassword(auth,email,password);
+   await updateProfile(credential.user,{displayName:signupName.slice(0,60)});
    status("Customer account created successfully.");
   }else{
    await signInWithEmailAndPassword(auth,email,password);
@@ -232,6 +237,7 @@ onAuthStateChanged(auth,async user=>{
  $("loginTop").textContent=user?"My Account":"Login";
  $("profileButton")?.querySelector(".profile-label") && ($("profileButton").querySelector(".profile-label").textContent=user?(user.displayName||user.email?.split("@")[0]||"Profile"):"Profile");
  $("profileLoginAction") && ($("profileLoginAction").textContent=user?"Logout":"Login / My Account");
+ if($("profileMenuTitle"))$("profileMenuTitle").textContent=user?(user.displayName||"My Account"):"My Account";
  if(isAdmin){$("adminSigned").textContent="Signed in: "+user.email;await loadAdminProducts();}
 });
 async function loadProducts(){
