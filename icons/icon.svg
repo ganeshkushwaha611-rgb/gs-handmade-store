@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<rect width="512" height="512" rx="112" fill="#24483d"/>
+<rect x="26" y="26" width="460" height="460" rx="94" fill="none" stroke="#b69a63" stroke-width="8"/>
+<text x="256" y="250" text-anchor="middle" font-family="Georgia,serif" font-size="160" font-weight="bold" fill="#fffaf0">GS</text>
+<path d="M150 300 Q256 380 362 300" fill="none" stroke="#d9c69e" stroke-width="10" stroke-linecap="round"/>
+<text x="256" y="410" text-anchor="middle" font-family="Arial,sans-serif" font-size="43" letter-spacing="8" fill="#d9c69e">HANDMADE</text>
+</svg>
