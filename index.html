@@ -3,7 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#9b573c">
+<meta name="theme-color" content="#24483d">
+<meta name="application-name" content="GS Handmade">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="GS Handmade">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+<link rel="apple-touch-icon" href="./icons/icon.svg">
 <title>GS Handmade | Official Store</title>
 <style>
 :root{--brand:#874a35;--cream:#fff9f4;--ink:#30231f;--muted:#75645d;--line:#eadbd2;--gold:#d8a85b}
@@ -556,6 +562,9 @@ async function loadAdminReviews(){try{const snap=await getDocs(collection(db,"re
  });
 })();
 await loadProducts();renderCart();
+</script>
+<script>
+if ("serviceWorker" in navigator) { window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js").catch(err => console.warn("App offline setup:", err))); }
 </script>
 </body>
 </html>
