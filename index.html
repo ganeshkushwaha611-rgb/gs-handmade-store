@@ -169,27 +169,31 @@ window.placeOrder=async()=>{
   window.open(`https://wa.me/${WA_NUMBER}?text=${msg}`,"_blank");cart=[];renderCart();status("Order saved. WhatsApp confirmation opened.");
  }catch(e){status("Order save nahi hua: "+e.message)}
 };
-window.showAdminTab=tab=>{$("manageTab").classList.toggle("hidden",tab!=="mawindow.saveProduct=async()=>{
-  const msg=(t)=>{ $("productStatus").textContent=t; status(t); };
-  const btn=$("saveProductBtn");
-  if(!isAdmin){msg("Admin login required. admin@gshandmade.com se login karein.");return;}
-  const id=$("editId").value,name=$("pName").value.trim(),price=Number($("pPrice").value),description=$("pDesc").value.trim(),file=$("pImage").files[0];
-  if(!name||!price||price<1){msg("Product name aur valid price bharein.");return;}
-  if(!id&&!file){msg("Naye product ke liye image select karein.");return;}
-  btn.disabled=true;btn.textContent="Saving...";
-  msg("Saving product... Please wait.");
-  try{
-   let imageUrl="";
-   if(file){const path=`products/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g,"_")}`;const rr=ref(storage,path);await uploadBytes(rr,file);imageUrl=await getDownloadURL(rr)}
-   const data={name,price,description,updatedAt:serverTimestamp()};
-   if(imageUrl)data.imageUrl=imageUrl;
-   if(id)await updateDoc(doc(db,"products",id),data);else{data.createdAt=serverTimestamp();await addDoc(collection(db,"products"),data)}
-   resetProductForm();await loadProducts();await loadAdminProducts();msg("Product saved successfully. Website Products section check karein.");
-  }catch(e){msg("Save error: "+(e.code?e.code+" — ":"")+e.message);console.error("GS Handmade product save failed:",e)}
-  finally{btn.disabled=false;btn.textContent="Save Product";}
+window.showAdminTab=tab=>{
+ $("manageTab").classList.toggle("hidden",tab!=="manage");
+ $("ordersTab").classList.toggle("hidden",tab!=="orders");
+ if(tab==="orders")loadOrders();
 };
-roducts();status("Product saved successfully.");
- }catch(e){status("Save error: "+e.message)}
+window.saveProduct=async()=>{
+ const msg=t=>{$("productStatus").textContent=t;status(t)};
+ const btn=$("saveProductBtn");
+ if(!isAdmin){msg("Admin login required. admin@gshandmade.com se login karein.");return;}
+ const id=$("editId").value,name=$("pName").value.trim(),price=Number($("pPrice").value),description=$("pDesc").value.trim(),file=$("pImage").files[0];
+ if(!name||!price||price<1){msg("Product name aur valid price bharein.");return;}
+ if(!id&&!file){msg("Naye product ke liye image select karein.");return;}
+ btn.disabled=true;btn.textContent="Saving...";
+ msg("Saving product... Please wait.");
+ try{
+  let imageUrl="";
+  if(file){const path=`products/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g,"_")}`;const rr=ref(storage,path);await uploadBytes(rr,file);imageUrl=await getDownloadURL(rr);}
+  const data={name,price,description,updatedAt:serverTimestamp()};
+  if(imageUrl)data.imageUrl=imageUrl;
+  if(id)await updateDoc(doc(db,"products",id),data);
+  else{data.createdAt=serverTimestamp();await addDoc(collection(db,"products"),data);}
+  resetProductForm();await loadProducts();await loadAdminProducts();
+  msg("Product saved successfully. Website Products section check karein.");
+ }catch(e){msg("Save error: "+(e.code?e.code+" — ":"")+e.message);console.error("GS Handmade product save failed:",e);}
+ finally{btn.disabled=false;btn.textContent="Save Product";}
 };
 window.editProduct=id=>{const p=products.find(x=>x.id===id);if(!p)return;$("editId").value=id;$("pName").value=p.name;$("pPrice").value=p.price;$("pDesc").value=p.description||"";$("formTitle").textContent="Edit Product (image optional)";window.scrollTo({top:$("admin").offsetTop,behavior:"smooth"})};
 window.deleteProduct=async id=>{if(!isAdmin||!confirm("Delete this product?"))return;try{await deleteDoc(doc(db,"products",id));await loadProducts();await loadAdminProducts();status("Product deleted.")}catch(e){status(e.message)}};
