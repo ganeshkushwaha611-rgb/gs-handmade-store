@@ -107,7 +107,6 @@ footer{background:#2e2029}
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
 import {getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword, onAuthStateChanged, signOut, sendPasswordResetEmail} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
 import {getFirestore, collection, addDoc, getDocs, doc, updateDoc, deleteDoc, query, where, orderBy, serverTimestamp} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
-import {getStorage, ref, uploadBytesResumable, getDownloadURL, deleteObject} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-storage.js";
 
 const firebaseConfig = {
  apiKey:"AIzaSyB5JiezmpCfSGgC7PR--hiGC6gV-rCViw0",
@@ -118,7 +117,7 @@ const firebaseConfig = {
  appId:"1:40782528299:web:16d8c3451470876e684f6e",
  measurementId:"G-N2ES63XYMW"
 };
-const app=initializeApp(firebaseConfig), auth=getAuth(app), db=getFirestore(app), storage=getStorage(app);
+const app=initializeApp(firebaseConfig), auth=getAuth(app), db=getFirestore(app);
 const ADMIN_EMAILS=["admin@gshandmade.com"];
 const WA_NUMBER="917049251487";
 let currentUser=null, isAdmin=false, authMode="login", products=[], cart=[];
@@ -244,11 +243,22 @@ async function loadAdminProducts(){
 function clearAdminProduct(){$("adminEditId").value="";$("adminPName").value="";$("adminPPrice").value="";$("adminPDesc").value="";$("adminPImage").value="";$("adminUploadBar").style.width="0%";}
 async function compressAdminImage(file){
  if(!("createImageBitmap" in window))throw Error("Please update Chrome to upload product photos.");
- const bitmap=await createImageBitmap(file),scale=Math.min(1,1200/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement("canvas");
- canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
- const ctx=canvas.getContext("2d");if(!ctx)throw Error("Image processing is not supported on this device.");
- ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
- return await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error("Image compression failed.")),"image/webp",.72));
+ const bitmap=await createImageBitmap(file),canvas=document.createElement("canvas");
+ let scale=Math.min(1,1000/Math.max(bitmap.width,bitmap.height)),blob=null;
+ const ctx=canvas.getContext("2d");if(!ctx){bitmap.close();throw Error("Image processing is not supported on this device.");}
+ for(let attempt=0;attempt<10;attempt++){
+  canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+  ctx.fillStyle="#ffffff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
+  const quality=[.72,.62,.52,.42][Math.min(attempt%4,3)];
+  blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error("Image compression failed. Try a JPG photo.")),"image/webp",quality));
+  if(blob.size<=380*1024)break;
+  scale*=.82;
+ }
+ bitmap.close();
+ if(!blob||blob.size>380*1024)throw Error("Photo could not be reduced enough. Please choose a smaller JPG image.");
+ const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error("Photo reading failed. Please try again."));reader.readAsDataURL(blob);});
+ if(typeof dataUrl!=="string"||dataUrl.length>530000)throw Error("Compressed photo is too large for the free product database.");
+ return dataUrl;
 }
 $("adminProductList").addEventListener("click",async e=>{
  const edit=e.target.dataset.adminEdit,del=e.target.dataset.adminDelete;
@@ -260,27 +270,22 @@ $("adminSaveProduct").onclick=async()=>{
  const id=$("adminEditId").value,name=$("adminPName").value.trim(),price=Number($("adminPPrice").value),description=$("adminPDesc").value.trim(),file=$("adminPImage").files[0],btn=$("adminSaveProduct");
  if(!name||!Number.isFinite(price)||price<1){$("adminUploadStatus").textContent="Product name aur valid price required.";return;}
  if(!id&&!file){$("adminUploadStatus").textContent="New product ke liye photo select karein.";return;}
- btn.disabled=true;$("adminUploadBar").style.width="0%";$("adminUploadStatus").textContent="Preparing product photo...";
+ btn.disabled=true;$("adminUploadBar").style.width="0%";$("adminUploadStatus").textContent="Preparing product...";
  try{
   const data={name,price,description,updatedAt:serverTimestamp()};
   if(file){
    if(!file.type.startsWith("image/")||file.size>12*1024*1024)throw Error("Valid image select karein (maximum 12 MB).");
-   const blob=await compressAdminImage(file);
-   if(blob.size>=5*1024*1024)throw Error("Compressed photo 5 MB se badi hai. Smaller photo select karein.");
-   const path="products/"+Date.now()+"-"+Math.random().toString(36).slice(2,8)+".webp";
-   const task=uploadBytesResumable(ref(storage,path),blob,{contentType:"image/webp"});
-   $("adminUploadStatus").textContent="Uploading 0%";
-   await new Promise((resolve,reject)=>{
-    const timeout=setTimeout(()=>{task.cancel();reject(Error("Upload timed out. Network check karke dobara try karein."));},60000);
-    task.on("state_changed",snap=>{const pct=Math.round(100*snap.bytesTransferred/snap.totalBytes);$("adminUploadBar").style.width=pct+"%";$("adminUploadStatus").textContent="Uploading "+pct+"%";},err=>{clearTimeout(timeout);reject(err);},()=>{clearTimeout(timeout);resolve();});
-   });
-   data.imageUrl=await getDownloadURL(task.snapshot.ref);
+   $("adminUploadStatus").textContent="Photo compress ho rahi hai...";
+   data.imageUrl=await compressAdminImage(file);
+   $("adminUploadBar").style.width="75%";
+   $("adminUploadStatus").textContent="Photo ready. Free database mein save ho rahi hai...";
   }
   if(id)await updateDoc(doc(db,"products",id),data);
   else{data.createdAt=serverTimestamp();await addDoc(collection(db,"products"),data);}
+  $("adminUploadBar").style.width="100%";
   clearAdminProduct();await Promise.all([loadAdminProducts(),loadProducts()]);
   $("adminUploadStatus").textContent="Product saved successfully.";adminNotice("Product live catalogue mein save ho gaya.");
- }catch(e){$("adminUploadStatus").textContent="Save error: "+(e.code?e.code+" — ":"")+e.message;console.error("Product upload failed",e);}
+ }catch(e){$("adminUploadStatus").textContent="Save error: "+(e.code?e.code+" — ":"")+e.message;console.error("Product save failed",e);}
  finally{btn.disabled=false;}
 };
 $("adminClearProduct").onclick=clearAdminProduct;
