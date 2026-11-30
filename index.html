@@ -74,15 +74,24 @@ footer{background:#2e2029}
  <section id="cart" class="panel">
   <h2>Your Shopping Cart 🛒</h2><div id="cartItems">Your cart is empty.</div>
   <h3 id="cartTotal">Total: ₹0</h3>
-  <label for="custName">Your Name</label><input id="custName" placeholder="Enter your name">
-  <label for="custAddress">Delivery Address</label><textarea id="custAddress" rows="3" placeholder="House, street, city, PIN code"></textarea>
+  <label for="custName">Your Name</label><input id="custName" placeholder="Enter your name" autocomplete="name">
+  <label for="custMobile">Customer Mobile Number</label><input id="custMobile" type="tel" inputmode="numeric" maxlength="10" placeholder="10-digit mobile number" autocomplete="tel">
+  <label for="custAddress">Delivery Address</label><textarea id="custAddress" rows="3" placeholder="House, street, city, state, PIN code" autocomplete="street-address"></textarea>
+  <label for="paymentMethod">Payment Option</label><select id="paymentMethod" onchange="updatePaymentInfo()"><option value="COD">Cash on Delivery (minimum order ₹199)</option><option value="UPI">UPI Payment (manual)</option></select>
+  <p id="paymentInfo" class="muted">Cash on Delivery is available on orders of ₹199 or more.</p>
   <button id="placeOrderButton" onclick="placeOrder()">Place Order</button><p class="muted">Your order will be submitted securely on this website. You can track it in My Orders.</p>
  </section>
 
  <section id="about">
   <h2>About GS Handmade</h2><div class="panel">Welcome to GS Handmade! ❤️<br>हम आपके लिए प्यार और मेहनत से handmade products बनाते हैं।<br>Every Product is Special. Every Creation is Unique.</div>
  </section>
- <section id="policies"><h2>Shopping Information</h2><div class="panel"><b>How to order</b><p class="muted">Choose a product, add it to your cart, sign in, and submit your delivery details. We will confirm availability and delivery charges on WhatsApp before dispatch.</p><b>Payments</b><p class="muted">UPI: 7049251487@ybl. Please confirm the final amount with us before making payment. Never share your UPI PIN or OTP.</p><b>Returns & support</b><p class="muted">For damaged, incorrect, or return-related requests, contact us on WhatsApp with your order details. Return eligibility and timelines will be confirmed by our team before purchase.</p><b>Privacy</b><p class="muted">Your account and order details are used to process and support your purchase.</p></div></section>\n <section id="contact">
+ <section id="policies"><h2>Shopping, Payment & Refund Policy</h2><div class="panel">
+  <b>How to order</b><p class="muted">Select products, add them to your cart, sign in, and provide your name, 10-digit mobile number and complete delivery address. Orders are placed on this website and appear in My Orders.</p>
+  <b>Payment options</b><p class="muted"><b>Cash on Delivery:</b> Minimum cart value ₹199. COD is not available below ₹199.<br><b>UPI:</b> Pay manually to <b>7049251487@ybl</b>. Your order is recorded on the website; payment is confirmed by our team before dispatch. Do not share your UPI PIN or OTP. This website does not currently process payments automatically.</p>
+  <b>Refund & return policy</b><p class="muted">If an item arrives damaged, defective or different from what you ordered, contact us on WhatsApp within 48 hours of delivery and share your order number and clear photos/video. After review and approval, we will arrange a replacement or refund, as applicable. Change-of-mind returns and customised/personalised handmade items are not returnable unless damaged, defective or incorrect. Approved prepaid refunds will be sent to the original payment method where possible; otherwise we will coordinate a suitable bank/UPI method. Please allow 5–7 business days after refund approval for processing. For COD orders, an approved refund will be made by bank transfer/UPI after collecting the required details. Return shipping arrangements will be confirmed by our team.</p>
+  <b>Support</b><p class="muted">WhatsApp: 7049251487. Please include your order details when contacting us.</p>
+  <b>Privacy</b><p class="muted">Your name, mobile number, address and order details are used only to process, deliver and support your purchase.</p>
+ </div></section>\n <section id="contact">
   <h2>Contact Us</h2><div class="panel">WhatsApp: 7049251487<br>UPI ID: 7049251487@ybl<br><a href="https://wa.me/917049251487" target="_blank" rel="noopener">Chat on WhatsApp</a></div>
  </section>
 
@@ -206,25 +215,29 @@ function renderProducts(){
  $("productList").innerHTML=shown.length?shown.map(p=>`<article class="card"><div class="photo">${p.imageUrl?`<img loading="lazy" src="${p.imageUrl}" alt="${esc(p.name)}">`:"Product image"}</div><h3>${esc(p.name)}</h3><p class="muted">${esc(p.description||"")}</p><div class="price">${money(p.price)}</div><button onclick="addToCart('${p.id}')">Add to Cart</button></article>`).join(""):"<p class='muted'>No products found. Please try another search.</p>";
 }
 window.filterProducts=renderProducts;
+window.updatePaymentInfo=()=>{const method=$("paymentMethod").value,total=cart.reduce((s,p)=>s+Number(p.price||0),0);$("paymentInfo").textContent=method==="COD"?"Cash on Delivery is available only for orders of ₹199 or more. Current cart: "+money(total)+".":"Pay manually to UPI ID 7049251487@ybl. Your order will be confirmed after payment verification. Never share your UPI PIN or OTP.";};
 function esc(s=""){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 window.addToCart=id=>{const p=products.find(x=>x.id===id);if(p){cart.push(p);localStorage.setItem("gs_cart",JSON.stringify(cart));renderCart();status("Added to cart.")}};
 function renderCart(){
  $("cartItems").innerHTML=cart.length?cart.map((p,i)=>`<div class="cartline">${esc(p.name)} — ${money(p.price)} <button class="danger" onclick="removeCart(${i})">Remove</button></div>`).join(""):"Your cart is empty.";
  $("cartTotal").textContent="Total: "+money(cart.reduce((s,p)=>s+Number(p.price||0),0));
+ if($("paymentInfo"))window.updatePaymentInfo();
 }
 window.removeCart=i=>{cart.splice(i,1);localStorage.setItem("gs_cart",JSON.stringify(cart));renderCart()};
 window.placeOrder=async()=>{
  if(!cart.length)return status("Cart mein pehle product add karein.");
- const name=$("custName").value.trim(),address=$("custAddress").value.trim();
- if(!name||!address)return status("Name aur complete delivery address bharein.");
+ const name=$("custName").value.trim(),mobile=$("custMobile").value.trim(),address=$("custAddress").value.trim(),paymentMethod=$("paymentMethod").value;
+ if(!name||!address||!mobile)return status("Name, mobile number aur complete delivery address bharein.");
+ if(!/^[6-9][0-9]{9}$/.test(mobile))return status("Valid 10-digit Indian mobile number enter karein.");
  if(!currentUser){openLogin();return status("Order place karne ke liye email/password se login karein.");}
  const btn=$("placeOrderButton");
  if(btn.disabled)return;
  const total=cart.reduce((s,p)=>s+Number(p.price||0),0);
  const items=cart.map(p=>({productId:p.id,name:p.name,price:Number(p.price)}));
+ if(paymentMethod==="COD"&&total<199)return status("Cash on Delivery ke liye minimum order ₹199 hona chahiye. UPI select karein ya cart value badhayein.");
  btn.disabled=true;btn.textContent="Placing Order...";
  try{
-  const order={customerId:currentUser.uid,customerEmail:currentUser.email||"",name,address,items,total,status:"New",createdAt:serverTimestamp()};
+  const order={customerId:currentUser.uid,customerEmail:currentUser.email||"",name,mobile,address,items,total,paymentMethod,paymentStatus:paymentMethod==="COD"?"Pay on Delivery":"Awaiting UPI Verification",status:"New",createdAt:serverTimestamp()};
   await addDoc(collection(db,"orders"),order);
   cart=[];localStorage.removeItem("gs_cart");renderCart();
   status("Order successfully placed! My Orders mein aapka order dikh raha hai.");
@@ -236,7 +249,7 @@ window.placeOrder=async()=>{
   btn.disabled=false;btn.textContent="Place Order";
  }
 };
-window.showMyOrders=async()=>{if(!currentUser){openLogin();status("Order history dekhne ke liye login karein.");return;}$("myOrders").classList.remove("hidden");$("myOrdersList").textContent="Loading...";try{const snap=await getDocs(query(collection(db,"orders"),where("customerId","==",currentUser.uid)));const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));$("myOrdersList").innerHTML=rows.length?rows.map(o=>`<div class="orderline"><b>${esc((o.items||[]).map(i=>i.name).join(", "))} — ${money(o.total)}</b><p>Status: ${esc(o.status||"New")}<br>Order date: ${o.createdAt?.toDate?o.createdAt.toDate().toLocaleString("en-IN"):"Just placed"}</p></div>`).join(""):"You have not placed any orders yet.";}catch(e){$("myOrdersList").textContent="Order history error: "+e.message;}document.getElementById("myOrders").scrollIntoView({behavior:"smooth"});};
+window.showMyOrders=async()=>{if(!currentUser){openLogin();status("Order history dekhne ke liye login karein.");return;}$("myOrders").classList.remove("hidden");$("myOrdersList").textContent="Loading...";try{const snap=await getDocs(query(collection(db,"orders"),where("customerId","==",currentUser.uid)));const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));$("myOrdersList").innerHTML=rows.length?rows.map(o=>`<div class="orderline"><b>${esc((o.items||[]).map(i=>i.name).join(", "))} — ${money(o.total)}</b><p>Mobile: ${esc(o.mobile||"Not provided")}<br>Payment: ${esc(o.paymentMethod||"Not specified")}<br>Payment status: ${esc(o.paymentStatus||"Pending")}<br>Status: ${esc(o.status||"New")}<br>Order date: ${o.createdAt?.toDate?o.createdAt.toDate().toLocaleString("en-IN"):"Just placed"}</p></div>`).join(""):"You have not placed any orders yet.";}catch(e){$("myOrdersList").textContent="Order history error: "+e.message;}document.getElementById("myOrders").scrollIntoView({behavior:"smooth"});};
 
 const adminProducts=[];
 function adminNotice(msg){$("adminNotice").textContent=msg;$("adminNotice").classList.remove("hidden");}
@@ -303,7 +316,7 @@ async function loadAdminOrders(){
  try{
   const snap=await getDocs(query(collection(db,"orders"),orderBy("createdAt","desc")));
   const rows=snap.docs.map(d=>({id:d.id,...d.data()}));
-  $("adminOrdersList").innerHTML=rows.map(o=>`<div class="orderline"><b>${esc(o.name)} — ${money(o.total)}</b><p>${esc(o.customerEmail)}<br>${esc(o.address)}<br>Items: ${(o.items||[]).map(i=>esc(i.name)).join(", ")}<br>Status: ${esc(o.status||"New")}</p><select id="adminStatus-${o.id}"><option ${o.status==="New"?"selected":""}>New</option><option ${o.status==="Confirmed"?"selected":""}>Confirmed</option><option ${o.status==="Shipped"?"selected":""}>Shipped</option><option ${o.status==="Delivered"?"selected":""}>Delivered</option><option ${o.status==="Cancelled"?"selected":""}>Cancelled</option></select> <button data-admin-order="${o.id}">Update status</button></div>`).join("")||"No orders yet.";
+  $("adminOrdersList").innerHTML=rows.map(o=>`<div class="orderline"><b>${esc(o.name)} — ${money(o.total)}</b><p>${esc(o.customerEmail)}<br>Mobile: ${esc(o.mobile||"Not provided")}<br>Payment: ${esc(o.paymentMethod||"Not specified")} (${esc(o.paymentStatus||"Pending")})<br>${esc(o.address)}<br>Items: ${(o.items||[]).map(i=>esc(i.name)).join(", ")}<br>Status: ${esc(o.status||"New")}</p><select id="adminStatus-${o.id}"><option ${o.status==="New"?"selected":""}>New</option><option ${o.status==="Confirmed"?"selected":""}>Confirmed</option><option ${o.status==="Shipped"?"selected":""}>Shipped</option><option ${o.status==="Delivered"?"selected":""}>Delivered</option><option ${o.status==="Cancelled"?"selected":""}>Cancelled</option></select> <button data-admin-order="${o.id}">Update status</button></div>`).join("")||"No orders yet.";
  }catch(e){$("adminOrdersList").textContent="Orders error: "+e.message;}
 }
 $("adminOrdersList").addEventListener("click",async e=>{
