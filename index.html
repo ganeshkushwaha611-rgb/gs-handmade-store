@@ -56,7 +56,7 @@ footer{background:#2e2029}
 <header id="siteHeader">
  <div class="logo">GS Handmade ❤️</div>
  <nav id="customerNav"><a href="#home">Home</a><a href="#products">Products</a><a href="#cart">Cart</a><a href="#myOrders" onclick="showMyOrders()">My Orders</a><a href="#about">About</a><a href="#contact">Contact</a></nav>
- <button id="loginTop" onclick="openLogin()">Login</button>
+ <button id="loginTop" onclick="handleAccountClick()">Login</button>
 </header>
 <main id="customerMain">
  <div id="status"></div>
@@ -128,6 +128,7 @@ const $=id=>document.getElementById(id);
 function status(msg){$("status").style.display="block";$("status").textContent=msg;setTimeout(()=>$("status").style.display="none",5000)}
 function money(n){return "₹"+Number(n||0).toLocaleString("en-IN")}
 window.openLogin=()=>{$("loginModal").classList.remove("hidden");$("loginModal").style.display="flex";$("loginMsg").textContent=""};
+window.handleAccountClick=()=>{if(currentUser){if(confirm("Logout from GS Handmade?"))window.logout();}else window.openLogin();};
 window.closeLogin=()=>{$("loginModal").classList.add("hidden");$("loginModal").style.display="none"};
 window.resetPassword=async()=>{const email=$("email").value.trim();if(!email){$("loginMsg").textContent="Password reset ke liye pehle email address bharein.";return;}try{await sendPasswordResetEmail(auth,email);$("loginMsg").textContent="Password reset link email par bhej diya gaya hai. Inbox/Spam check karein.";}catch(e){$("loginMsg").textContent=e.message||"Reset email send nahi hua.";}};
 window.toggleAuthMode=()=>{
@@ -290,7 +291,7 @@ async function loadAdminOrders(){
  try{
   const snap=await getDocs(query(collection(db,"orders"),orderBy("createdAt","desc")));
   const rows=snap.docs.map(d=>({id:d.id,...d.data()}));
-  $("adminOrdersList").innerHTML=rows.map(o=>`<div class="orderline"><b>${esc(o.name)} — ${money(o.total)}</b><p>${esc(o.customerEmail)}<br>${esc(o.address)}<br>Items: ${(o.items||[]).map(i=>esc(i.name)).join(", ")}<br>Status: ${esc(o.status||"New")}</p><select id="adminStatus-${o.id}"><option>New</option><option>Confirmed</option><option>Shipped</option><option>Delivered</option><option>Cancelled</option></select> <button data-admin-order="${o.id}">Update status</button></div>`).join("")||"No orders yet.";
+  $("adminOrdersList").innerHTML=rows.map(o=>`<div class="orderline"><b>${esc(o.name)} — ${money(o.total)}</b><p>${esc(o.customerEmail)}<br>${esc(o.address)}<br>Items: ${(o.items||[]).map(i=>esc(i.name)).join(", ")}<br>Status: ${esc(o.status||"New")}</p><select id="adminStatus-${o.id}"><option ${o.status==="New"?"selected":""}>New</option><option ${o.status==="Confirmed"?"selected":""}>Confirmed</option><option ${o.status==="Shipped"?"selected":""}>Shipped</option><option ${o.status==="Delivered"?"selected":""}>Delivered</option><option ${o.status==="Cancelled"?"selected":""}>Cancelled</option></select> <button data-admin-order="${o.id}">Update status</button></div>`).join("")||"No orders yet.";
  }catch(e){$("adminOrdersList").textContent="Orders error: "+e.message;}
 }
 $("adminOrdersList").addEventListener("click",async e=>{
