@@ -1,7 +1,10 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() { return request.auth != null; }
+    function signedIn() {
+      return request.auth != null;
+    }
+
     function isAdmin() {
       return signedIn() && request.auth.token.email == 'admin@gshandmade.com';
     }
@@ -12,7 +15,6 @@ service cloud.firestore {
     }
 
     match /customerProfiles/{customerId} {
-      // Private profile data: only the signed-in owner and admin can access it.
       allow read: if isAdmin() || (signedIn() && request.auth.uid == customerId);
       allow create, update: if signedIn()
         && request.auth.uid == customerId
@@ -21,45 +23,7 @@ service cloud.firestore {
         && request.resource.data.fullName.size() >= 2
         && request.resource.data.fullName.size() <= 60
         && request.resource.data.mobile is string
-        && request.resource.data.mobile.matches('^[6-9][0-9]{9}
-      allow create: if signedIn()
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.customerEmail == request.auth.token.email
-        && request.resource.data.status == 'New'
-        && request.resource.data.mobile is string
-        && request.resource.data.mobile.matches('^[6-9][0-9]{9}$')
-        && request.resource.data.paymentMethod in ['COD', 'UPI']
-        && (request.resource.data.paymentMethod != 'COD' || request.resource.data.total >= 199)
-        && request.resource.data.keys().hasAll(['customerId','customerEmail','name','mobile','address','items','total','paymentMethod','paymentStatus','status','createdAt']);
-      allow read: if isAdmin() || (signedIn() && resource.data.customerId == request.auth.uid);
-      allow update, delete: if isAdmin();
-    }
-
-    match /wallets/{customerId} {
-      allow read: if isAdmin() || (signedIn() && request.auth.uid == customerId);
-      allow create, update, delete: if isAdmin();
-    }
-    match /walletTransactions/{transactionId} {
-      allow read: if isAdmin() || (signedIn() && resource.data.customerId == request.auth.uid);
-      allow create, update, delete: if isAdmin();
-    }
-
-    match /reviews/{reviewId} {
-      allow read: if true;
-      allow create: if signedIn()
-        && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.rating is int
-        && request.resource.data.rating >= 1
-        && request.resource.data.rating <= 5
-        && request.resource.data.keys().hasAll(['productId','rating','comment','customerId','customerEmail','createdAt']);
-      allow update, delete: if isAdmin();
-    }
-
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-});
+        && request.resource.data.mobile.matches('^[6-9][0-9]{9}$');
       allow delete: if isAdmin();
     }
 
@@ -72,7 +36,10 @@ service cloud.firestore {
         && request.resource.data.mobile.matches('^[6-9][0-9]{9}$')
         && request.resource.data.paymentMethod in ['COD', 'UPI']
         && (request.resource.data.paymentMethod != 'COD' || request.resource.data.total >= 199)
-        && request.resource.data.keys().hasAll(['customerId','customerEmail','name','mobile','address','items','total','paymentMethod','paymentStatus','status','createdAt']);
+        && request.resource.data.keys().hasAll([
+          'customerId', 'customerEmail', 'name', 'mobile', 'address',
+          'items', 'total', 'paymentMethod', 'paymentStatus', 'status', 'createdAt'
+        ]);
       allow read: if isAdmin() || (signedIn() && resource.data.customerId == request.auth.uid);
       allow update, delete: if isAdmin();
     }
@@ -81,6 +48,7 @@ service cloud.firestore {
       allow read: if isAdmin() || (signedIn() && request.auth.uid == customerId);
       allow create, update, delete: if isAdmin();
     }
+
     match /walletTransactions/{transactionId} {
       allow read: if isAdmin() || (signedIn() && resource.data.customerId == request.auth.uid);
       allow create, update, delete: if isAdmin();
@@ -93,7 +61,9 @@ service cloud.firestore {
         && request.resource.data.rating is int
         && request.resource.data.rating >= 1
         && request.resource.data.rating <= 5
-        && request.resource.data.keys().hasAll(['productId','rating','comment','customerId','customerEmail','createdAt']);
+        && request.resource.data.keys().hasAll([
+          'productId', 'rating', 'comment', 'customerId', 'customerEmail', 'createdAt'
+        ]);
       allow update, delete: if isAdmin();
     }
 
