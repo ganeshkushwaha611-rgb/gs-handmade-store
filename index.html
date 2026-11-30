@@ -219,12 +219,15 @@ window.placeOrder=async()=>{
  if(!name||!address)return status("Name aur complete delivery address bharein.");
  if(!currentUser){openLogin();return status("Order place karne ke liye email/password se login karein.");}
  const total=cart.reduce((s,p)=>s+Number(p.price||0),0),items=cart.map(p=>({productId:p.id,name:p.name,price:Number(p.price)}));
+ const waWindow=window.open("about:blank","_blank");
  try{
   const order={customerId:currentUser.uid,customerEmail:currentUser.email||"",name,address,items,total,status:"New",createdAt:serverTimestamp()};
   await addDoc(collection(db,"orders"),order);
   const msg=`Hello GS Handmade!%0AName: ${encodeURIComponent(name)}%0AEmail: ${encodeURIComponent(currentUser.email||"")}%0AAddress: ${encodeURIComponent(address)}%0AItems: ${encodeURIComponent(items.map(x=>x.name+" - "+money(x.price)).join(", "))}%0ATotal: ${encodeURIComponent(money(total))}`;
-  window.open(`https://wa.me/${WA_NUMBER}?text=${msg}`,"_blank");cart=[];localStorage.removeItem("gs_cart");renderCart();status("Order saved. WhatsApp confirmation opened.");
- }catch(e){status("Order save nahi hua: "+e.message)}
+  const waUrl=`https://wa.me/${WA_NUMBER}?text=${msg}`;
+  if(waWindow)waWindow.location.href=waUrl;else window.location.href=waUrl;
+  cart=[];localStorage.removeItem("gs_cart");renderCart();status("Order saved. WhatsApp confirmation opened.");
+ }catch(e){if(waWindow)waWindow.close();status("Order save nahi hua: "+e.message)}
 };
 window.showMyOrders=async()=>{if(!currentUser){openLogin();status("Order history dekhne ke liye login karein.");return;}$("myOrders").classList.remove("hidden");$("myOrdersList").textContent="Loading...";try{const snap=await getDocs(query(collection(db,"orders"),where("customerId","==",currentUser.uid)));const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));$("myOrdersList").innerHTML=rows.length?rows.map(o=>`<div class="orderline"><b>${esc((o.items||[]).map(i=>i.name).join(", "))} — ${money(o.total)}</b><p>Status: ${esc(o.status||"New")}<br>Order date: ${o.createdAt?.toDate?o.createdAt.toDate().toLocaleString("en-IN"):"Just placed"}</p></div>`).join(""):"You have not placed any orders yet.";}catch(e){$("myOrdersList").textContent="Order history error: "+e.message;}document.getElementById("myOrders").scrollIntoView({behavior:"smooth"});};
 
