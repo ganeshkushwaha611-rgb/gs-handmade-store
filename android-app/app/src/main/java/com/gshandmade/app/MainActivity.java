@@ -1,144 +1,84 @@
 package com.gshandmade.app;
 
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
-import android.content.Intent;
-import android.net.Uri;
 import android.os.Bundle;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.view.Gravity;
 import android.view.View;
-import android.webkit.ValueCallback;
-import android.webkit.WebChromeClient;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
-import android.widget.ProgressBar;
+import android.widget.*;
+import android.text.TextWatcher;
+import android.text.Editable;
+import org.json.*;
+import java.net.*;
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
-    private static final int FILE_CHOOSER_REQUEST = 4102;
-    private static final String STORE_URL = "https://ganeshkushwaha611-rgb.github.io/gs-handmade-store/";
-    private WebView webView;
-    private ProgressBar progressBar;
-    private ValueCallback<Uri[]> filePathCallback;
+  private static final String API_KEY="AIzaSyB5JiezmpCfSGgC7PR--hiGC6gV-rCViw0";
+  private static final String DB="https://firestore.googleapis.com/v1/projects/gs-handmade-3c992/databases/(default)/documents/products?key="+API_KEY;
+  private final int ink=Color.rgb(28,45,38), gold=Color.rgb(197,164,103), cream=Color.rgb(250,248,242);
+  private LinearLayout root, list; private EditText search; private TextView status;
+  private final ArrayList<JSONObject> products=new ArrayList<>();
+  private final ExecutorService executor=Executors.newFixedThreadPool(4);
 
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
-
-        webView = findViewById(R.id.storeWebView);
-        progressBar = findViewById(R.id.loadingProgress);
-
-        WebSettings settings = webView.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
-        settings.setSupportZoom(false);
-        settings.setBuiltInZoomControls(false);
-        settings.setDisplayZoomControls(false);
-        settings.setAllowFileAccess(true);
-        settings.setAllowContentAccess(true);
-        settings.setJavaScriptCanOpenWindowsAutomatically(false);
-        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-
-        webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return handleUrl(request.getUrl());
-            }
-
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                return handleUrl(Uri.parse(url));
-            }
-        });
-
-        webView.setWebChromeClient(new WebChromeClient() {
-            @Override
-            public void onProgressChanged(WebView view, int progress) {
-                progressBar.setProgress(progress);
-                progressBar.setVisibility(progress >= 100 ? View.GONE : View.VISIBLE);
-            }
-
-            @Override
-            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
-                                             FileChooserParams params) {
-                if (filePathCallback != null) filePathCallback.onReceiveValue(null);
-                filePathCallback = callback;
-                Intent intent = params.createIntent();
-                try {
-                    startActivityForResult(intent, FILE_CHOOSER_REQUEST);
-                    return true;
-                } catch (ActivityNotFoundException e) {
-                    filePathCallback = null;
-                    return false;
-                }
-            }
-        });
-
-        if (savedInstanceState == null) {
-            webView.loadUrl(STORE_URL);
-        } else {
-            webView.restoreState(savedInstanceState);
-        }
+  @Override public void onCreate(Bundle b){super.onCreate(b); getWindow().setStatusBarColor(ink); getWindow().setNavigationBarColor(ink); showShop(); loadProducts();}
+  private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
+  private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
+  private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+  private void pad(View v,int a){v.setPadding(a,a,a,a);}
+  private void showShop(){
+    root=column();root.setBackgroundColor(cream);
+    LinearLayout top=column();top.setBackgroundColor(ink);pad(top,20);
+    TextView brand=text("GS  HANDMADE",23,Color.WHITE,true);top.addView(brand);
+    TextView tagline=text("THOUGHTFUL GIVING  ·  MADE WITH LOVE",10,gold,true);top.addView(tagline);
+    TextView hero=text("Little things,\nmade special.",30,Color.WHITE,true); LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=24;top.addView(hero,hp);
+    TextView sub=text("Discover handcrafted gifts and unique creations.",14,Color.rgb(235,230,218),false);top.addView(sub);
+    root.addView(top);
+    search=new EditText(this);search.setSingleLine(true);search.setHint("Search handmade products");search.setTextSize(15);search.setBackgroundColor(Color.WHITE);pad(search,14);
+    LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.setMargins(16,16,16,8);root.addView(search,sp);
+    status=text("Discover something special",13,ink,true);pad(status,16);root.addView(status);
+    ScrollView scroll=new ScrollView(this);list=column();pad(list,12);scroll.addView(list);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+    LinearLayout nav=row();nav.setBackgroundColor(Color.WHITE);
+    String[] tabs={"⌂  Home","♡  Wishlist","▣  Cart","○  Profile"};
+    for(String tab:tabs){TextView t=text(tab,12,ink,true);t.setGravity(Gravity.CENTER);t.setPadding(4,16,4,16);nav.addView(t,new LinearLayout.LayoutParams(0,-2,1));}
+    root.addView(nav);setContentView(root);
+    search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){renderProducts();}public void afterTextChanged(Editable e){}});
+  }
+  private void loadProducts(){
+    status.setText("Loading handmade collection…");
+    executor.execute(()->{try{
+      HttpURLConnection c=(HttpURLConnection)new URL(DB).openConnection();c.setConnectTimeout(12000);c.setReadTimeout(12000);c.setRequestMethod("GET");
+      InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
+      JSONObject data=new JSONObject(out.toString("UTF-8"));JSONArray docs=data.optJSONArray("documents");products.clear();
+      if(docs!=null)for(int i=0;i<docs.length();i++){JSONObject doc=docs.getJSONObject(i);JSONObject fields=doc.optJSONObject("fields");if(fields!=null){JSONObject p=decodeFields(fields);p.put("_id",doc.optString("name"));products.add(p);}}
+      runOnUiThread(()->{status.setText(products.size()+" thoughtfully made finds");renderProducts();});
+    }catch(Exception e){runOnUiThread(()->status.setText("Products are temporarily unavailable. Please check your internet connection."));}}
+    );
+  }
+  private JSONObject decodeFields(JSONObject f)throws Exception{
+    JSONObject o=new JSONObject();Iterator<String> it=f.keys();while(it.hasNext()){String k=it.next();JSONObject v=f.getJSONObject(k);Object x=null;
+      if(v.has("stringValue"))x=v.getString("stringValue");else if(v.has("integerValue"))x=Long.parseLong(v.getString("integerValue"));else if(v.has("doubleValue"))x=v.getDouble("doubleValue");else if(v.has("booleanValue"))x=v.getBoolean("booleanValue");else if(v.has("arrayValue")){JSONArray a=v.getJSONObject("arrayValue").optJSONArray("values");JSONArray b=new JSONArray();if(a!=null)for(int i=0;i<a.length();i++){JSONObject z=a.getJSONObject(i);if(z.has("stringValue"))b.put(z.getString("stringValue"));}x=b;}
+      if(x!=null)o.put(k,x);
+    }return o;
+  }
+  private String productImage(JSONObject p){JSONArray a=p.optJSONArray("imageUrls");if(a!=null&&a.length()>0)return a.optString(0);return p.optString("imageUrl","");}
+  private void renderProducts(){
+    if(list==null)return;list.removeAllViews();String term=search==null?"":search.getText().toString().toLowerCase(Locale.ROOT);int count=0;
+    for(JSONObject p:products){String name=p.optString("name","Handmade creation");String desc=p.optString("description","");if(!(name+" "+desc).toLowerCase(Locale.ROOT).contains(term))continue;count++;
+      LinearLayout card=column();card.setBackgroundColor(Color.WHITE);pad(card,12);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.setMargins(0,0,0,14);card.setElevation(2);list.addView(card,cp);
+      ImageView image=new ImageView(this);image.setBackgroundColor(Color.rgb(246,241,233));image.setScaleType(ImageView.ScaleType.CENTER_CROP);card.addView(image,new LinearLayout.LayoutParams(-1,330));
+      String url=productImage(p);if(!url.isEmpty())executor.execute(()->{try{Bitmap bm=BitmapFactory.decodeStream(new URL(url).openStream());runOnUiThread(()->image.setImageBitmap(bm));}catch(Exception ignored){}});
+      TextView title=text(name,18,ink,true);LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,-2);tp.topMargin=12;card.addView(title,tp);
+      TextView price=text("₹"+p.optString("price","—"),17,ink,true);card.addView(price);
+      if(!desc.isEmpty()){TextView d=text(desc,13,Color.DKGRAY,false);d.setMaxLines(2);card.addView(d);}
+      TextView action=text("VIEW DETAILS   →",11,gold,true);LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);ap.topMargin=12;card.addView(action,ap);
     }
-
-    private boolean handleUrl(Uri uri) {
-        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
-        if (scheme.equals("http") || scheme.equals("https")) {
-            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
-            if (host.equals("wa.me") || host.equals("api.whatsapp.com")) {
-                openExternal(uri);
-                return true;
-            }
-            return false;
-        }
-        if (scheme.equals("intent")) {
-            try {
-                Intent intent = Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME);
-                startActivity(intent);
-            } catch (Exception ignored) { }
-            return true;
-        }
-        if (scheme.equals("upi") || scheme.equals("tel") || scheme.equals("mailto")) {
-            openExternal(uri);
-            return true;
-        }
-        return true;
-    }
-
-    private void openExternal(Uri uri) {
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, uri));
-        } catch (ActivityNotFoundException ignored) { }
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == FILE_CHOOSER_REQUEST && filePathCallback != null) {
-            Uri[] results = WebChromeClient.FileChooserParams.parseResult(resultCode, data);
-            filePathCallback.onReceiveValue(results);
-            filePathCallback = null;
-        }
-    }
-
-    @Override
-    protected void onSaveInstanceState(Bundle outState) {
-        webView.saveState(outState);
-        super.onSaveInstanceState(outState);
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) webView.goBack();
-        else super.onBackPressed();
-    }
-
-    @Override
-    protected void onDestroy() {
-        if (filePathCallback != null) filePathCallback.onReceiveValue(null);
-        if (webView != null) webView.destroy();
-        super.onDestroy();
-    }
+    if(count==0)list.addView(text(products.isEmpty()?"Your next favourite handmade find is on its way.":"No products match your search.",14,ink,false));
+  }
+  @Override public void onBackPressed(){super.onBackPressed();}
+  @Override protected void onDestroy(){executor.shutdownNow();super.onDestroy();}
 }
