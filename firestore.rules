@@ -67,7 +67,6 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // Supplier onboarding: an applicant may create only their own pending application.
     match /supplierApplications/{uid} {
       allow create: if signedIn()
         && request.auth.uid == uid
@@ -75,14 +74,12 @@ service cloud.firestore {
         && request.resource.data.status == 'pending'
         && request.resource.data.businessName is string
         && request.resource.data.businessName.size() >= 2
-        && request.resource.data.mobile.matches('^[6-9][0-9]{9}
-  }
-});
+        && request.resource.data.mobile is string
+        && request.resource.data.mobile.matches('^[6-9][0-9]{9}$');
       allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
       allow update, delete: if isAdmin();
     }
 
-    // Only administrators can grant or revoke approved supplier status.
     match /supplierProfiles/{uid} {
       allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
       allow create, update, delete: if isAdmin();
