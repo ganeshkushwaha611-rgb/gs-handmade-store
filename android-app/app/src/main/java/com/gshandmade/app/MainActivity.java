@@ -1,16 +1,13 @@
 package com.gshandmade.app;
 
-import android.app.Activity;
-import android.os.Bundle;
-import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.view.Gravity;
-import android.view.View;
+import android.app.*;
+import android.os.*;
+import android.graphics.*;
+import android.view.*;
+import android.view.inputmethod.InputMethodManager;
+import android.content.*;
 import android.widget.*;
-import android.text.TextWatcher;
-import android.text.Editable;
+import android.text.*;
 import org.json.*;
 import java.net.*;
 import java.io.*;
@@ -18,98 +15,49 @@ import java.util.*;
 import java.util.concurrent.*;
 
 public class MainActivity extends Activity {
-  private static final String API_KEY="AIzaSyB5JiezmpCfSGgC7PR--hiGC6gV-rCViw0";
-  private static final String DB="https://firestore.googleapis.com/v1/projects/gs-handmade-3c992/databases/(default)/documents/products?key="+API_KEY;
-  private final int ink=Color.rgb(28,45,38), gold=Color.rgb(197,164,103), cream=Color.rgb(250,248,242);
-  private LinearLayout root, list; private EditText search; private TextView status;
-  private final ArrayList<JSONObject> products=new ArrayList<>();
-  private final ExecutorService executor=Executors.newFixedThreadPool(4);
-
-  @Override public void onCreate(Bundle b){super.onCreate(b); getWindow().setStatusBarColor(ink); getWindow().setNavigationBarColor(ink); showShop(); loadProducts();}
-  private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return t;}
-  private LinearLayout column(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
-  private LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
-  private void pad(View v,int a){v.setPadding(a,a,a,a);}
-  private void showShop(){
-    root=column();root.setBackgroundColor(cream);
-    LinearLayout top=column();top.setBackgroundColor(ink);pad(top,20);
-    TextView brand=text("GS  HANDMADE",23,Color.WHITE,true);top.addView(brand);
-    TextView tagline=text("THOUGHTFUL GIVING  ·  MADE WITH LOVE",10,gold,true);top.addView(tagline);
-    TextView hero=text("Little things,\nmade special.",30,Color.WHITE,true); LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);hp.topMargin=24;top.addView(hero,hp);
-    TextView sub=text("Discover handcrafted gifts and unique creations.",14,Color.rgb(235,230,218),false);top.addView(sub);
-    root.addView(top);
-    search=new EditText(this);search.setSingleLine(true);search.setHint("Search handmade products");search.setTextSize(15);search.setBackgroundColor(Color.WHITE);pad(search,14);
-    LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.setMargins(16,16,16,8);root.addView(search,sp);
-    status=text("Discover something special",13,ink,true);pad(status,16);root.addView(status);
-    ScrollView scroll=new ScrollView(this);list=column();pad(list,12);scroll.addView(list);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-    LinearLayout nav=row();nav.setBackgroundColor(Color.WHITE);
-    String[] tabs={"⌂  Home","♡  Wishlist","▣  Cart","○  Profile"};
-    for(String tab:tabs){TextView t=text(tab,12,ink,true);t.setGravity(Gravity.CENTER);t.setPadding(4,16,4,16);nav.addView(t,new LinearLayout.LayoutParams(0,-2,1));}
-    root.addView(nav);setContentView(root);
-    search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){renderProducts();}public void afterTextChanged(Editable e){}});
-  }
-  private String readResponse(InputStream in)throws Exception{ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);return out.toString("UTF-8");}
-  private void loadProducts(){
-    status.setText("Connecting to handmade collection…");
-    executor.execute(()->{try{
-      ArrayList<JSONObject> loaded=new ArrayList<>();String pageToken=null;
-      do{
-        String u=DB+"&pageSize=100"+(pageToken==null||pageToken.isEmpty()?"":"&pageToken="+URLEncoder.encode(pageToken,"UTF-8"));
-        HttpURLConnection conn=(HttpURLConnection)new URL(u).openConnection();conn.setConnectTimeout(20000);conn.setReadTimeout(20000);conn.setRequestMethod("GET");conn.setRequestProperty("Accept","application/json");
-        int code=conn.getResponseCode();InputStream stream=(code>=200&&code<300)?conn.getInputStream():conn.getErrorStream();String body=stream==null?"":readResponse(stream);conn.disconnect();
-        if(code<200||code>=300){String message=body;try{message=new JSONObject(body).getJSONObject("error").optString("message",body);}catch(Exception ignored){}throw new IOException("HTTP "+code+": "+message);}
-        JSONObject data=new JSONObject(body);JSONArray docs=data.optJSONArray("documents");
-        if(docs!=null)for(int i=0;i<docs.length();i++){JSONObject doc=docs.getJSONObject(i);JSONObject fields=doc.optJSONObject("fields");if(fields!=null){JSONObject p=decodeFields(fields);p.put("_id",doc.optString("name"));loaded.add(p);}}
-        pageToken=data.optString("nextPageToken","");
-      }while(pageToken!=null&&!pageToken.isEmpty());
-      products.clear();products.addAll(loaded);
-      runOnUiThread(()->{status.setText(products.size()+" thoughtfully made finds");renderProducts();});
-    }catch(Exception e){String message=e.getMessage()==null?e.toString():e.getMessage();android.util.Log.e("GSHandmade","Firestore product load failed",e);runOnUiThread(()->{status.setText("Firebase connection error: "+message);});}});
-  }
-  private JSONObject decodeFields(JSONObject f)throws Exception{
-    JSONObject o=new JSONObject();Iterator<String> it=f.keys();while(it.hasNext()){String k=it.next();JSONObject v=f.getJSONObject(k);Object x=null;
-      if(v.has("stringValue"))x=v.getString("stringValue");else if(v.has("integerValue"))x=Long.parseLong(v.getString("integerValue"));else if(v.has("doubleValue"))x=v.getDouble("doubleValue");else if(v.has("booleanValue"))x=v.getBoolean("booleanValue");else if(v.has("arrayValue")){JSONArray a=v.getJSONObject("arrayValue").optJSONArray("values");JSONArray b=new JSONArray();if(a!=null)for(int i=0;i<a.length();i++){JSONObject z=a.getJSONObject(i);if(z.has("stringValue"))b.put(z.getString("stringValue"));}x=b;}
-      if(x!=null)o.put(k,x);
-    }return o;
-  }
-  private String productImage(JSONObject p){JSONArray a=p.optJSONArray("imageUrls");if(a!=null&&a.length()>0)return a.optString(0);return p.optString("imageUrl","");}
-  private void renderProducts(){
-    if(list==null)return;list.removeAllViews();String term=search==null?"":search.getText().toString().toLowerCase(Locale.ROOT);int count=0;
-    for(JSONObject p:products){String name=p.optString("name","Handmade creation");String desc=p.optString("description","");if(!(name+" "+desc).toLowerCase(Locale.ROOT).contains(term))continue;count++;
-      LinearLayout card=column();card.setBackgroundColor(Color.WHITE);pad(card,12);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.setMargins(0,0,0,14);card.setElevation(2);list.addView(card,cp);
-      ImageView image=new ImageView(this);image.setBackgroundColor(Color.rgb(246,241,233));image.setScaleType(ImageView.ScaleType.CENTER_CROP);card.addView(image,new LinearLayout.LayoutParams(-1,330));
-      String url=productImage(p);
-      if(!url.isEmpty())executor.execute(()->{
-        HttpURLConnection conn=null;
-        try{
-          URL imageUrl=new URL(url.trim());
-          conn=(HttpURLConnection)imageUrl.openConnection();
-          conn.setInstanceFollowRedirects(true);
-          conn.setConnectTimeout(20000);
-          conn.setReadTimeout(25000);
-          conn.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36");
-          conn.setRequestProperty("Accept","image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8");
-          int code=conn.getResponseCode();
-          if(code<200||code>=300)throw new IOException("HTTP "+code);
-          byte[] bytes;
-          try(InputStream in=conn.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
-            byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);bytes=out.toByteArray();
-          }
-          Bitmap bm=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
-          if(bm==null)throw new IOException("Unsupported image data");
-          runOnUiThread(()->image.setImageBitmap(bm));
-        }catch(Exception ex){
-          android.util.Log.e("GSHandmade","Image failed for "+p.optString("name")+" URL="+url,ex);
-          runOnUiThread(()->{image.setBackgroundColor(Color.rgb(239,233,222));image.setImageDrawable(null);});
-        }finally{if(conn!=null)conn.disconnect();}
-      });
-      TextView title=text(name,18,ink,true);LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,-2);tp.topMargin=12;card.addView(title,tp);
-      TextView price=text("₹"+p.optString("price","—"),17,ink,true);card.addView(price);
-      if(!desc.isEmpty()){TextView d=text(desc,13,Color.DKGRAY,false);d.setMaxLines(2);card.addView(d);}
-      TextView action=text("VIEW DETAILS   →",11,gold,true);LinearLayout.LayoutParams ap=new LinearLayout.LayoutParams(-1,-2);ap.topMargin=12;card.addView(action,ap);
-    }
-    if(count==0)list.addView(text(products.isEmpty()?"Your next favourite handmade find is on its way.":"No products match your search.",14,ink,false));
-  }
-  @Override public void onBackPressed(){super.onBackPressed();}
-  @Override protected void onDestroy(){executor.shutdownNow();super.onDestroy();}
+  static final String KEY="AIzaSyB5JiezmpCfSGgC7PR--hiGC6gV-rCViw0";
+  static final String PROJECT="gs-handmade-3c992";
+  static final String BASE="https://firestore.googleapis.com/v1/projects/"+PROJECT+"/databases/(default)/documents/";
+  static final String AUTH="https://identitytoolkit.googleapis.com/v1/accounts:";
+  final int ink=Color.rgb(35,54,45), gold=Color.rgb(190,151,87), cream=Color.rgb(250,247,240);
+  final ExecutorService io=Executors.newFixedThreadPool(4);
+  final ArrayList<JSONObject> products=new ArrayList<>(), cart=new ArrayList<>(), wishlist=new ArrayList<>();
+  LinearLayout root,body,bar; EditText search; TextView message;
+  String token="",uid="",email="",fullName="",mobile=""; boolean admin=false,supplier=false;
+  String screen="home";
+  @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setStatusBarColor(ink);getWindow().setNavigationBarColor(ink);home();loadProducts();}
+  TextView tv(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(null,1);t.setPadding(0,5,0,5);return t;}
+  LinearLayout col(){LinearLayout x=new LinearLayout(this);x.setOrientation(1);return x;}
+  LinearLayout row(){LinearLayout x=new LinearLayout(this);x.setOrientation(0);x.setGravity(Gravity.CENTER_VERTICAL);return x;}
+  void gap(LinearLayout l,int h){View v=new View(this);l.addView(v,new LinearLayout.LayoutParams(1,h));}
+  void button(LinearLayout l,String label,Runnable r){Button b=new Button(this);b.setText(label);b.setTextColor(Color.WHITE);b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(ink));l.addView(b,new LinearLayout.LayoutParams(-1,-2));b.setOnClickListener(v->r.run());}
+  EditText field(LinearLayout l,String hint,int type){EditText e=new EditText(this);e.setHint(hint);e.setSingleLine(type!=0);if(type!=0)e.setInputType(type);e.setPadding(14,10,14,10);l.addView(e,new LinearLayout.LayoutParams(-1,-2));return e;}
+  void base(String title){screen=title.toLowerCase(Locale.ROOT);root=col();root.setBackgroundColor(cream);LinearLayout head=col();head.setPadding(18,16,18,14);head.setBackgroundColor(ink);head.addView(tv("GS  HANDMADE",21,Color.WHITE,true));head.addView(tv(title.toUpperCase(Locale.ROOT),11,gold,true));root.addView(head);ScrollView sc=new ScrollView(this);body=col();body.setPadding(16,14,16,20);sc.addView(body);root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));bar=row();bar.setBackgroundColor(Color.WHITE);String[] tabs={"Home","Wishlist","Cart","Account"};for(String s:tabs){TextView t=tv(s,12,ink,true);t.setGravity(Gravity.CENTER);bar.addView(t,new LinearLayout.LayoutParams(0,54,1));t.setOnClickListener(v->{if(s.equals("Home"))home();else if(s.equals("Wishlist"))showWishlist();else if(s.equals("Cart"))showCart();else account();});}root.addView(bar);setContentView(root);}
+  void note(String s){if(message!=null)message.setText(s);else Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+  JSONObject req(String url,String method,JSONObject data)throws Exception{HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();c.setRequestMethod(method);c.setConnectTimeout(15000);c.setReadTimeout(20000);c.setRequestProperty("Accept","application/json");if(!token.isEmpty())c.setRequestProperty("Authorization","Bearer "+token);if(data!=null){c.setDoOutput(true);c.setRequestProperty("Content-Type","application/json");c.getOutputStream().write(data.toString().getBytes("UTF-8"));}int code=c.getResponseCode();InputStream in=code>=200&&code<300?c.getInputStream():c.getErrorStream();ByteArrayOutputStream out=new ByteArrayOutputStream();if(in!=null){byte[] buf=new byte[8192];int n;while((n=in.read(buf))>0)out.write(buf,0,n);}String text=out.toString("UTF-8");c.disconnect();if(code<200||code>=300)throw new IOException("HTTP "+code+": "+text);return text.isEmpty()?new JSONObject():new JSONObject(text);}
+  void async(Runnable work){io.execute(()->{try{work.run();}catch(Exception e){runOnUiThread(()->Toast.makeText(this,e.getMessage(),Toast.LENGTH_LONG).show());}});}
+  JSONObject auth(String action,String mail,String pass)throws Exception{JSONObject d=new JSONObject();d.put("email",mail);d.put("password",pass);d.put("returnSecureToken",true);return req(AUTH+action+"?key="+KEY,"POST",d);}
+  JSONObject str(String s){JSONObject x=new JSONObject();try{x.put("stringValue",s==null?"":s);}catch(Exception e){}return x;}
+  JSONObject num(double n){JSONObject x=new JSONObject();try{x.put("doubleValue",n);}catch(Exception e){}return x;}
+  JSONObject fields(JSONObject data)throws Exception{JSONObject f=new JSONObject();Iterator<String> it=data.keys();while(it.hasNext()){String k=it.next();Object v=data.get(k);if(v instanceof Number)f.put(k,num(((Number)v).doubleValue()));else if(v instanceof Boolean){JSONObject x=new JSONObject();x.put("booleanValue",v);f.put(k,x);}else f.put(k,str(String.valueOf(v)));}return f;}
+  JSONObject decode(JSONObject f)throws Exception{JSONObject out=new JSONObject();Iterator<String> it=f.keys();while(it.hasNext()){String k=it.next();JSONObject v=f.getJSONObject(k);if(v.has("stringValue"))out.put(k,v.getString("stringValue"));else if(v.has("integerValue"))out.put(k,Long.parseLong(v.getString("integerValue")));else if(v.has("doubleValue"))out.put(k,v.getDouble("doubleValue"));else if(v.has("booleanValue"))out.put(k,v.getBoolean("booleanValue"));else if(v.has("arrayValue")){JSONArray a=v.getJSONObject("arrayValue").optJSONArray("values"),b=new JSONArray();if(a!=null)for(int i=0;i<a.length();i++){JSONObject z=a.getJSONObject(i);if(z.has("stringValue"))b.put(z.getString("stringValue"));}out.put(k,b);}}return out;}
+  JSONObject doc(String collection,String id,JSONObject data)throws Exception{JSONObject wrap=new JSONObject();wrap.put("fields",fields(data));return req(BASE+collection+"/"+URLEncoder.encode(id,"UTF-8")+"?key="+KEY,"PATCH",wrap);}
+  void loadProducts(){async(()->{JSONObject res=req(BASE+"products?pageSize=100&key="+KEY,"GET",null);JSONArray docs=res.optJSONArray("documents");ArrayList<JSONObject> fresh=new ArrayList<>();if(docs!=null)for(int i=0;i<docs.length();i++){JSONObject d=docs.getJSONObject(i),p=decode(d.getJSONObject("fields"));p.put("_id",d.optString("name").substring(d.optString("name").lastIndexOf('/')+1));fresh.add(p);}products.clear();products.addAll(fresh);runOnUiThread(()->{if(screen.equals("home"))renderHome();});});}
+  String image(JSONObject p){JSONArray a=p.optJSONArray("imageUrls");return a!=null&&a.length()>0?a.optString(0):p.optString("imageUrl","");}
+  void home(){base("Thoughtful gifts, made with love");search=field(body,"Search handmade products",0);message=tv("Discover something special",13,ink,true);body.addView(message);search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){}public void onTextChanged(CharSequence s,int a,int before,int count){renderHome();}public void afterTextChanged(Editable e){}});renderHome();}
+  void renderHome(){if(body==null)return;while(body.getChildCount()>2)body.removeViewAt(2);String term=search==null?"":search.getText().toString().toLowerCase(Locale.ROOT);message.setText(products.size()+" handmade creations");for(JSONObject p:products){String n=p.optString("name","Handmade product");if(!(n+" "+p.optString("description","")).toLowerCase(Locale.ROOT).contains(term))continue;LinearLayout card=col();card.setPadding(12,12,12,12);card.setBackgroundColor(Color.WHITE);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.bottomMargin=14;body.addView(card,cp);ImageView im=new ImageView(this);im.setScaleType(ImageView.ScaleType.CENTER_CROP);im.setBackgroundColor(0xffeee8df);card.addView(im,new LinearLayout.LayoutParams(-1,270));String url=image(p);if(!url.isEmpty())async(()->{HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();c.setConnectTimeout(12000);c.setReadTimeout(18000);Bitmap bm=BitmapFactory.decodeStream(c.getInputStream());c.disconnect();if(bm!=null)runOnUiThread(()->im.setImageBitmap(bm));});card.addView(tv(n,18,ink,true));card.addView(tv("₹"+p.optString("price","—"),16,ink,true));card.addView(tv(p.optString("description",""),13,Color.DKGRAY,false));button(card,"VIEW PRODUCT",()->productDetail(p));}}
+  void productDetail(JSONObject p){base(p.optString("name","Product"));String url=image(p);ImageView im=new ImageView(this);im.setScaleType(ImageView.ScaleType.FIT_CENTER);body.addView(im,new LinearLayout.LayoutParams(-1,320));if(!url.isEmpty())async(()->{Bitmap bm=BitmapFactory.decodeStream(new URL(url).openStream());runOnUiThread(()->im.setImageBitmap(bm));});body.addView(tv("₹"+p.optString("price",""),22,ink,true));body.addView(tv(p.optString("description",""),15,ink,false));button(body,"ADD TO CART",()->{cart.add(p);Toast.makeText(this,"Added to cart",0).show();});button(body,"ADD TO WISHLIST",()->{wishlist.add(p);Toast.makeText(this,"Saved to wishlist",0).show();});}
+  void showWishlist(){base("Your wishlist");if(wishlist.isEmpty())body.addView(tv("Your saved products will appear here.",15,ink,false));for(JSONObject p:wishlist)body.addView(tv(p.optString("name")+" · ₹"+p.optString("price"),16,ink,true));}
+  void showCart(){base("Your shopping bag");double total=0;for(JSONObject p:cart){body.addView(tv(p.optString("name")+"   ₹"+p.optString("price"),15,ink,true));total+=p.optDouble("price",0);}body.addView(tv("Total: ₹"+total,20,ink,true));if(cart.isEmpty())body.addView(tv("Your cart is empty.",15,ink,false));else button(body,"PROCEED TO CHECKOUT",()->checkout(total));}
+  void checkout(double total){if(token.isEmpty()){login();return;}base("Delivery details");EditText name=field(body,"Full name",1),phone=field(body,"10-digit mobile",3),address=field(body,"Complete delivery address",0);EditText method=field(body,"Payment method: COD or UPI",0);method.setText("COD");button(body,"PLACE ORDER",()->{if(name.getText().toString().trim().length()<2||phone.getText().length()!=10||address.getText().length()<8){note("Please enter valid delivery details.");return;}if(method.getText().toString().equalsIgnoreCase("COD")&&total<199){note("COD minimum order is ₹199.");return;}async(()->{JSONObject d=new JSONObject();d.put("customerId",uid);d.put("customerEmail",email);d.put("name",name.getText().toString());d.put("mobile",phone.getText().toString());d.put("address",address.getText().toString());JSONArray items=new JSONArray();for(JSONObject p:cart){JSONObject x=new JSONObject();x.put("name",p.optString("name"));x.put("price",p.optDouble("price"));x.put("productId",p.optString("_id"));items.put(x);}d.put("items",items);d.put("total",total);d.put("paymentMethod",method.getText().toString().toUpperCase(Locale.ROOT));d.put("paymentStatus","Pending");d.put("status","New");d.put("createdAt",new JSONObject().put("timestampValue",new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'",Locale.US).format(new Date())));doc("orders",UUID.randomUUID().toString(),d);cart.clear();runOnUiThread(()->{base("Order placed");body.addView(tv("Thank you. Your order has been submitted.",18,ink,true));});});});}
+  void login(){base("Customer / Supplier Login");EditText mail=field(body,"Email address",33),pass=field(body,"Password",129);button(body,"SIGN IN",()->async(()->{JSONObject a=auth("signInWithPassword",mail.getText().toString().trim(),pass.getText().toString());setAuth(a);runOnUiThread(()->account());}));button(body,"CREATE CUSTOMER ACCOUNT",()->register(false));button(body,"REGISTER AS SUPPLIER",()->register(true));}
+  void register(boolean asSupplier){base(asSupplier?"Supplier registration":"Create customer account");EditText name=field(body,"Full name / business name",1),phone=field(body,"Mobile number",3),mail=field(body,"Email",33),pass=field(body,"Password (6+ characters)",129);EditText address=field(body,"City and address",0);button(body,"SUBMIT",()->{if(name.length()<2||phone.length()!=10||pass.length()<6){note("Please check name, mobile and password.");return;}async(()->{JSONObject a=auth("signUp",mail.getText().toString().trim(),pass.getText().toString());setAuth(a);JSONObject profile=new JSONObject();profile.put("customerId",uid);profile.put("fullName",name.getText().toString());profile.put("mobile",phone.getText().toString());doc("customerProfiles",uid,profile);if(asSupplier){JSONObject app=new JSONObject();app.put("uid",uid);app.put("email",email);app.put("businessName",name.getText().toString());app.put("mobile",phone.getText().toString());app.put("address",address.getText().toString());app.put("status","pending");doc("supplierApplications",uid,app);}runOnUiThread(()->{Toast.makeText(this,asSupplier?"Application submitted for admin approval":"Account created",0).show();account();});});});}
+  void setAuth(JSONObject a)throws Exception{token=a.getString("idToken");uid=a.getString("localId");email=a.optString("email");admin=email.equalsIgnoreCase("admin@gshandmade.com");}
+  void account(){base("Your account");if(token.isEmpty()){body.addView(tv("Sign in to manage your orders and profile.",15,ink,false));button(body,"LOGIN / REGISTER",()->login());return;}body.addView(tv("Welcome, "+email,16,ink,true));if(admin){button(body,"ADMIN: SUPPLIER APPLICATIONS",()->adminApplications());button(body,"ADMIN: SUPPLIER LISTINGS",()->adminListings());}button(body,"MY ORDERS",()->myOrders());button(body,"SUPPLIER DASHBOARD",()->supplierHome());button(body,"LOG OUT",()->{token="";uid="";email="";account();});}
+  void myOrders(){base("My orders");async(()->{JSONObject r=req(BASE+"orders?pageSize=100&key="+KEY,"GET",null);JSONArray a=r.optJSONArray("documents");ArrayList<String> rows=new ArrayList<>();if(a!=null)for(int i=0;i<a.length();i++){JSONObject d=a.getJSONObject(i);if(decode(d.getJSONObject("fields")).optString("customerId").equals(uid))rows.add(decode(d.getJSONObject("fields")).optString("status","New")+" · ₹"+decode(d.getJSONObject("fields")).optString("total"));}runOnUiThread(()->{for(String s:rows)body.addView(tv(s,15,ink,true));if(rows.isEmpty())body.addView(tv("No orders found.",14,ink,false));});});}
+  void supplierHome(){if(token.isEmpty()){login();return;}base("Supplier workspace");body.addView(tv("Supplier registration requires admin approval before selling.",14,ink,false));EditText pname=field(body,"Product name",1),price=field(body,"Price (₹)",2),desc=field(body,"Description",0),photo=field(body,"Public image URL",0);button(body,"SUBMIT PRODUCT FOR REVIEW",()->async(()->{JSONObject p=new JSONObject();p.put("supplierId",uid);p.put("name",pname.getText().toString());p.put("price",Double.parseDouble(price.getText().toString()));p.put("description",desc.getText().toString());p.put("imageUrl",photo.getText().toString());p.put("status","pending");doc("supplierListings",UUID.randomUUID().toString(),p);runOnUiThread(()->Toast.makeText(this,"Listing submitted for admin review",0).show());}));}
+  void adminApplications(){base("Supplier applications");listAdmin("supplierApplications",true);}
+  void adminListings(){base("Supplier product review");listAdmin("supplierListings",false);}
+  void listAdmin(String collection,boolean application){async(()->{JSONObject r=req(BASE+collection+"?pageSize=100&key="+KEY,"GET",null);JSONArray a=r.optJSONArray("documents");ArrayList<JSONObject> docs=new ArrayList<>();if(a!=null)for(int i=0;i<a.length();i++){JSONObject d=a.getJSONObject(i);JSONObject p=decode(d.getJSONObject("fields"));p.put("_id",d.optString("name").substring(d.optString("name").lastIndexOf('/')+1));docs.add(p);}runOnUiThread(()->{for(JSONObject p:docs){body.addView(tv((application?p.optString("businessName"):p.optString("name"))+" · "+p.optString("status"),16,ink,true));button(body,application?"APPROVE SUPPLIER":"APPROVE LISTING",()->async(()->{p.put("status","approved");doc(collection,p.optString("_id"),p);if(application){JSONObject prof=new JSONObject();prof.put("uid",p.optString("uid"));prof.put("status","approved");doc("supplierProfiles",p.optString("uid"),prof);}runOnUiThread(()->Toast.makeText(this,"Approved",0).show());}));}});});}
+  @Override protected void onDestroy(){io.shutdownNow();super.onDestroy();}
 }
