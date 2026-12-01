@@ -48,16 +48,23 @@ public class MainActivity extends Activity {
     root.addView(nav);setContentView(root);
     search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int before,int count){renderProducts();}public void afterTextChanged(Editable e){}});
   }
+  private String readResponse(InputStream in)throws Exception{ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)out.write(b,0,n);return out.toString("UTF-8");}
   private void loadProducts(){
-    status.setText("Loading handmade collection…");
+    status.setText("Connecting to handmade collection…");
     executor.execute(()->{try{
-      HttpURLConnection c=(HttpURLConnection)new URL(DB).openConnection();c.setConnectTimeout(12000);c.setReadTimeout(12000);c.setRequestMethod("GET");
-      InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;while((n=in.read(buf))!=-1)out.write(buf,0,n);
-      JSONObject data=new JSONObject(out.toString("UTF-8"));JSONArray docs=data.optJSONArray("documents");products.clear();
-      if(docs!=null)for(int i=0;i<docs.length();i++){JSONObject doc=docs.getJSONObject(i);JSONObject fields=doc.optJSONObject("fields");if(fields!=null){JSONObject p=decodeFields(fields);p.put("_id",doc.optString("name"));products.add(p);}}
+      ArrayList<JSONObject> loaded=new ArrayList<>();String pageToken=null;
+      do{
+        String u=DB+"&pageSize=100"+(pageToken==null||pageToken.isEmpty()?"":"&pageToken="+URLEncoder.encode(pageToken,"UTF-8"));
+        HttpURLConnection conn=(HttpURLConnection)new URL(u).openConnection();conn.setConnectTimeout(20000);conn.setReadTimeout(20000);conn.setRequestMethod("GET");conn.setRequestProperty("Accept","application/json");
+        int code=conn.getResponseCode();InputStream stream=(code>=200&&code<300)?conn.getInputStream():conn.getErrorStream();String body=stream==null?"":readResponse(stream);conn.disconnect();
+        if(code<200||code>=300){String message=body;try{message=new JSONObject(body).getJSONObject("error").optString("message",body);}catch(Exception ignored){}throw new IOException("HTTP "+code+": "+message);}
+        JSONObject data=new JSONObject(body);JSONArray docs=data.optJSONArray("documents");
+        if(docs!=null)for(int i=0;i<docs.length();i++){JSONObject doc=docs.getJSONObject(i);JSONObject fields=doc.optJSONObject("fields");if(fields!=null){JSONObject p=decodeFields(fields);p.put("_id",doc.optString("name"));loaded.add(p);}}
+        pageToken=data.optString("nextPageToken","");
+      }while(pageToken!=null&&!pageToken.isEmpty());
+      products.clear();products.addAll(loaded);
       runOnUiThread(()->{status.setText(products.size()+" thoughtfully made finds");renderProducts();});
-    }catch(Exception e){runOnUiThread(()->status.setText("Products are temporarily unavailable. Please check your internet connection."));}}
-    );
+    }catch(Exception e){String message=e.getMessage()==null?e.toString():e.getMessage();android.util.Log.e("GSHandmade","Firestore product load failed",e);runOnUiThread(()->{status.setText("Firebase connection error: "+message);});}});
   }
   private JSONObject decodeFields(JSONObject f)throws Exception{
     JSONObject o=new JSONObject();Iterator<String> it=f.keys();while(it.hasNext()){String k=it.next();JSONObject v=f.getJSONObject(k);Object x=null;
