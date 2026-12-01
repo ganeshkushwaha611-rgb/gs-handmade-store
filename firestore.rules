@@ -67,6 +67,48 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // Supplier onboarding: an applicant may create only their own pending application.
+    match /supplierApplications/{uid} {
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.businessName is string
+        && request.resource.data.businessName.size() >= 2
+        && request.resource.data.mobile.matches('^[6-9][0-9]{9}
+  }
+});
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow update, delete: if isAdmin();
+    }
+
+    // Only administrators can grant or revoke approved supplier status.
+    match /supplierProfiles/{uid} {
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /supplierListings/{listingId} {
+      allow create: if signedIn()
+        && get(/databases/$(database)/documents/supplierProfiles/$(request.auth.uid)).data.status == 'approved'
+        && request.resource.data.supplierId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.price is number
+        && request.resource.data.price > 0;
+      allow read: if isAdmin()
+        || (resource.data.status == 'approved')
+        || (signedIn() && resource.data.supplierId == request.auth.uid);
+      allow update: if isAdmin()
+        || (signedIn()
+          && resource.data.supplierId == request.auth.uid
+          && get(/databases/$(database)/documents/supplierProfiles/$(request.auth.uid)).data.status == 'approved'
+          && request.resource.data.supplierId == resource.data.supplierId
+          && request.resource.data.status == resource.data.status);
+      allow delete: if isAdmin();
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
