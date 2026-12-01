@@ -141,13 +141,33 @@ footer p:first-of-type{color:#d9c69e!important;letter-spacing:.5px!important}
 /* Premium GS Handmade brand mark */
 .logo{display:flex;align-items:center;gap:10px;color:#b88936!important;font-family:Georgia,serif;font-weight:700;letter-spacing:.2px}
 .logo::before{content:"";display:inline-block;width:42px;height:42px;flex:0 0 42px;border-radius:50%;background:url("./icons/icon.svg") center/cover no-repeat;box-shadow:0 2px 10px #b8893633}
+
+
+/* Dec 2026 refinement: keep Profile beside the heart in the brand row */
+#siteHeader{display:block!important;padding:13px 4%!important}
+#siteHeader .brand-group{width:100%!important;display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;grid-template-areas:"brand profile" "home home"!important;align-items:center!important;column-gap:8px!important;row-gap:3px!important}
+#siteHeader .logo{grid-area:brand!important;min-width:0!important;gap:7px!important;font-size:clamp(18px,5.2vw,25px)!important;white-space:nowrap!important}
+#siteHeader .logo::before{width:38px!important;height:38px!important;flex-basis:38px!important}
+#siteHeader .profile-wrap{grid-area:profile!important;margin:0!important;justify-self:end!important}
+#siteHeader .profile-button{gap:5px!important;padding:5px 8px 5px 6px!important;white-space:nowrap!important}
+#siteHeader .profile-avatar{width:32px!important;height:32px!important;font-size:18px!important}
+#siteHeader .profile-label{font-size:13px!important}
+#siteHeader .home-under-logo{grid-area:home!important;justify-self:start!important;padding:2px 0!important}
+@media(max-width:390px){#siteHeader .logo{font-size:18px!important;gap:5px!important}#siteHeader .logo::before{width:34px!important;height:34px!important;flex-basis:34px!important}#siteHeader .profile-button{padding:4px 6px!important}#siteHeader .profile-avatar{width:29px!important;height:29px!important}}
+/* Slightly shorter hero while retaining the premium green-and-gold design */
+#products .shop-intro{padding:34px 20px 30px!important;margin:8px 0 22px!important}
+#products .shop-intro:before{margin-bottom:13px!important;letter-spacing:2.2px!important}
+#products .shop-intro h2{font-size:clamp(30px,4.8vw,42px)!important;line-height:1.1!important;margin-bottom:10px!important}
+#products .shop-intro h2:after{margin:15px auto 0!important}
+#products .shop-intro p{font-size:13px!important;line-height:1.7!important}
+@media(max-width:650px){#products .shop-intro{padding:32px 17px 27px!important}#products .shop-intro h2{font-size:31px!important}}
 </style>
 </head>
 <body>
 <header id="siteHeader">
- <div class="brand-group"><div class="logo">GS Handmade ❤️</div><a class="home-under-logo" href="#home" onclick="showCustomerHome()">⌂ Home</a></div>
-
- <div class="profile-wrap" id="profileWrap">
+ <div class="brand-group">
+  <div class="logo">GS Handmade ❤️</div>
+  <div class="profile-wrap" id="profileWrap">
   <button id="profileButton" class="profile-button" type="button" onclick="openProfile()" aria-label="Open profile or login" aria-expanded="false"><span class="profile-avatar" aria-hidden="true">👤</span><span class="profile-label">Profile</span><span aria-hidden="true">▾</span></button>
   <div id="profileMenu" class="profile-menu hidden">
    <div class="profile-menu-title" id="profileMenuTitle">My Account</div>
@@ -159,6 +179,7 @@ footer p:first-of-type{color:#d9c69e!important;letter-spacing:.5px!important}
    <a href="#contact" onclick="closeProfileMenu();showCustomerSection('contact')">💬 Contact Us</a>
    <button id="profileLoginAction" class="profile-login-action" onclick="closeProfileMenu();handleAccountClick()">Login / My Account</button>
   </div>
+  <a class="home-under-logo" href="#home" onclick="showCustomerHome()">⌂ Home</a>
  </div>
  <button id="loginTop" class="hidden" onclick="handleAccountClick()">Login</button>
 </header>
@@ -331,15 +352,26 @@ onAuthStateChanged(auth,async user=>{
  if(isAdmin){$("adminSigned").textContent="Signed in: "+user.email;await loadAdminProducts();}
 });
 async function loadProducts(){
+ const cacheKey="gsHandmade_products_v1";
+ // Show the last successful catalogue immediately while Firebase refreshes in the background.
  try{
-  const snap=await getDocs(collection(db,"products"));products=snap.docs.map(d=>({id:d.id,...d.data()}));
+  const cached=localStorage.getItem(cacheKey);
+  if(cached){const parsed=JSON.parse(cached);if(Array.isArray(parsed)){products=parsed;renderProducts();}}
+ }catch(cacheError){console.warn("Catalogue cache unavailable:",cacheError);}
+ try{
+  const snap=await getDocs(collection(db,"products"));
+  products=snap.docs.map(d=>({id:d.id,...d.data()}));
+  try{localStorage.setItem(cacheKey,JSON.stringify(products));}catch(cacheWriteError){console.warn("Catalogue cache save skipped:",cacheWriteError);}
   renderProducts();
- }catch(e){$("productList").innerHTML="<p>Products load nahi hue. Firebase settings/rules check karein.</p>";console.error(e)}
+ }catch(e){
+  if(!products.length)$("productList").innerHTML="<p>Products load nahi hue. Firebase settings/rules check karein.</p>";
+  console.error(e);
+ }
 }
 function renderProducts(){
  const term=($("productSearch")?.value||"").trim().toLowerCase();
  const shown=products.filter(p=>(p.name+" "+(p.description||"")+" "+(p.fabric||"")+" "+(p.color||"")+" "+(p.idealFor||"")+" "+(p.occasion||"")+" "+(p.size||"")+" "+(p.dimensions||"")+" "+(p.specifications||"")).toLowerCase().includes(term));
- $("productList").innerHTML=shown.length?shown.map(p=>{const imgs=Array.isArray(p.imageUrls)&&p.imageUrls.length?p.imageUrls:(p.imageUrl?[p.imageUrl]:[]);return `<article class="card product-tile" role="button" tabindex="0" onclick="openProductDetails('${p.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openProductDetails('${p.id}')}"><div class="photo">${imgs[0]?`<img loading="lazy" src="${esc(imgs[0])}" alt="${esc(p.name)}">`:"Product image"}</div><h3>${esc(p.name)}</h3><div class="price">${money(p.price)} ${p.mrp&&Number(p.mrp)>Number(p.price)?`<del class="muted">${money(p.mrp)}</del>`:""} ${p.discountPercent?`<small>${esc(p.discountPercent)}% OFF</small>`:""}</div><div id="rating-${p.id}" class="muted">Loading ratings...</div><p class="muted">View Product Details →</p></article>`}).join(""):"<p class='muted'>No products found. Please try another search.</p>";loadCatalogueRatings();
+ $("productList").innerHTML=shown.length?shown.map(p=>{const imgs=Array.isArray(p.imageUrls)&&p.imageUrls.length?p.imageUrls:(p.imageUrl?[p.imageUrl]:[]);return `<article class="card product-tile" role="button" tabindex="0" onclick="openProductDetails('${p.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openProductDetails('${p.id}')}"><div class="photo">${imgs[0]?`<img loading="${shown.indexOf(p)<2?"eager":"lazy"}" fetchpriority="${shown.indexOf(p)<2?"high":"auto"}" decoding="async" src="${esc(imgs[0])}" alt="${esc(p.name)}">`:"Product image"}</div><h3>${esc(p.name)}</h3><div class="price">${money(p.price)} ${p.mrp&&Number(p.mrp)>Number(p.price)?`<del class="muted">${money(p.mrp)}</del>`:""} ${p.discountPercent?`<small>${esc(p.discountPercent)}% OFF</small>`:""}</div><div id="rating-${p.id}" class="muted">Loading ratings...</div><p class="muted">View Product Details →</p></article>`}).join(""):"<p class='muted'>No products found. Please try another search.</p>";loadCatalogueRatings();
 }
  let catalogueRatingsPromise=null;
  async function loadCatalogueRatings(){
