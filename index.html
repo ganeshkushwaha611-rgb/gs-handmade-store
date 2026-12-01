@@ -381,17 +381,31 @@ function renderProducts(){
  $("productList").innerHTML=shown.length?shown.map(p=>{const imgs=Array.isArray(p.imageUrls)&&p.imageUrls.length?p.imageUrls:(p.imageUrl?[p.imageUrl]:[]);return `<article class="card product-tile" role="button" tabindex="0" onclick="openProductDetails('${p.id}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openProductDetails('${p.id}')}"><div class="photo">${imgs[0]?`<img loading="${shown.indexOf(p)<2?"eager":"lazy"}" fetchpriority="${shown.indexOf(p)<2?"high":"auto"}" decoding="async" src="${esc(imgs[0])}" alt="${esc(p.name)}">`:"Product image"}</div><h3>${esc(p.name)}</h3><div class="price">${money(p.price)} ${p.mrp&&Number(p.mrp)>Number(p.price)?`<del class="muted">${money(p.mrp)}</del>`:""} ${p.discountPercent?`<small>${esc(p.discountPercent)}% OFF</small>`:""}</div><div id="rating-${p.id}" class="muted">Loading ratings...</div><button type="button" class="catalogue-add-cart" aria-label="Add ${esc(p.name)} to cart" onclick="event.stopPropagation();addToCart('${p.id}')">🛒 Add to Cart</button></article>`}).join(""):"<p class='muted'>No products found. Please try another search.</p>";loadCatalogueRatings();
 }
  let catalogueRatingsPromise=null;
+ let catalogueRatingTotals=null;
+ function applyCatalogueRatings(){
+  if(!catalogueRatingTotals)return;
+  products.forEach(p=>{
+   const el=$("rating-"+p.id),t=catalogueRatingTotals[p.id];
+   if(el)el.innerHTML=t?"<span style='color:#d99a00;font-weight:700'>★ "+(t.sum/t.count).toFixed(1)+"/5</span> <span class='muted'> ("+t.count+" rating"+(t.count===1?"":"s")+")</span>":"<span class='muted'>☆ No ratings yet</span>";
+  });
+ }
  async function loadCatalogueRatings(){
-  if(catalogueRatingsPromise)return catalogueRatingsPromise;
-  catalogueRatingsPromise=(async()=>{
-   try{
-    const snap=await getDocs(collection(db,"reviews"));
-    const totals={};
-    snap.docs.forEach(doc=>{const r=doc.data(),id=String(r.productId||"");if(!id)return;if(!totals[id])totals[id]={sum:0,count:0};totals[id].sum+=Number(r.rating)||0;totals[id].count++;});
-    products.forEach(p=>{const el=$("rating-"+p.id),t=totals[p.id];if(el)el.innerHTML=t?"<span style='color:#d99a00;font-weight:700'>★ "+(t.sum/t.count).toFixed(1)+"/5</span> <span class='muted'> ("+t.count+" rating"+(t.count===1?"":"s")+")</span>":"<span class='muted'>☆ No ratings yet</span>";});
-   }catch(e){console.error("Catalogue ratings load failed:",e);catalogueRatingsPromise=null;}
-  })();
-  return catalogueRatingsPromise;
+  if(catalogueRatingTotals){applyCatalogueRatings();return;}
+  if(!catalogueRatingsPromise){
+   catalogueRatingsPromise=(async()=>{
+    try{
+     const snap=await getDocs(collection(db,"reviews"));
+     const totals={};
+     snap.docs.forEach(doc=>{const r=doc.data(),id=String(r.productId||"");if(!id)return;if(!totals[id])totals[id]={sum:0,count:0};totals[id].sum+=Number(r.rating)||0;totals[id].count++;});
+     catalogueRatingTotals=totals;
+    }catch(e){
+     console.error("Catalogue ratings load failed:",e);
+     products.forEach(p=>{const el=$("rating-"+p.id);if(el)el.innerHTML="<span class='muted'>Ratings temporarily unavailable</span>";});
+    }finally{catalogueRatingsPromise=null;}
+   })();
+  }
+  await catalogueRatingsPromise;
+  applyCatalogueRatings();
  }
 window.filterProducts=renderProducts;
 window.shareProduct=async function(id){const p=products.find(x=>x.id===id);if(!p)return;const url=location.origin+location.pathname+location.search+'#product-'+encodeURIComponent(id);try{if(navigator.share){await navigator.share({title:p.name+' | GS Handmade',text:'Handmade with Love ❤️',url:url});}else if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText('Check out '+p.name+' on GS Handmade: '+url);status('Product link copied. Share it with friends!');}else{prompt('Copy this product link:',url);}}catch(e){if(e.name!=='AbortError')status('Could not share product link.');}};
