@@ -78,7 +78,31 @@ public class MainActivity extends Activity {
     for(JSONObject p:products){String name=p.optString("name","Handmade creation");String desc=p.optString("description","");if(!(name+" "+desc).toLowerCase(Locale.ROOT).contains(term))continue;count++;
       LinearLayout card=column();card.setBackgroundColor(Color.WHITE);pad(card,12);LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2);cp.setMargins(0,0,0,14);card.setElevation(2);list.addView(card,cp);
       ImageView image=new ImageView(this);image.setBackgroundColor(Color.rgb(246,241,233));image.setScaleType(ImageView.ScaleType.CENTER_CROP);card.addView(image,new LinearLayout.LayoutParams(-1,330));
-      String url=productImage(p);if(!url.isEmpty())executor.execute(()->{try{Bitmap bm=BitmapFactory.decodeStream(new URL(url).openStream());runOnUiThread(()->image.setImageBitmap(bm));}catch(Exception ignored){}});
+      String url=productImage(p);
+      if(!url.isEmpty())executor.execute(()->{
+        HttpURLConnection conn=null;
+        try{
+          URL imageUrl=new URL(url.trim());
+          conn=(HttpURLConnection)imageUrl.openConnection();
+          conn.setInstanceFollowRedirects(true);
+          conn.setConnectTimeout(20000);
+          conn.setReadTimeout(25000);
+          conn.setRequestProperty("User-Agent","Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36");
+          conn.setRequestProperty("Accept","image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8");
+          int code=conn.getResponseCode();
+          if(code<200||code>=300)throw new IOException("HTTP "+code);
+          byte[] bytes;
+          try(InputStream in=conn.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
+            byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);bytes=out.toByteArray();
+          }
+          Bitmap bm=BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+          if(bm==null)throw new IOException("Unsupported image data");
+          runOnUiThread(()->image.setImageBitmap(bm));
+        }catch(Exception ex){
+          android.util.Log.e("GSHandmade","Image failed for "+p.optString("name")+" URL="+url,ex);
+          runOnUiThread(()->{image.setBackgroundColor(Color.rgb(239,233,222));image.setImageDrawable(null);});
+        }finally{if(conn!=null)conn.disconnect();}
+      });
       TextView title=text(name,18,ink,true);LinearLayout.LayoutParams tp=new LinearLayout.LayoutParams(-1,-2);tp.topMargin=12;card.addView(title,tp);
       TextView price=text("₹"+p.optString("price","—"),17,ink,true);card.addView(price);
       if(!desc.isEmpty()){TextView d=text(desc,13,Color.DKGRAY,false);d.setMaxLines(2);card.addView(d);}
