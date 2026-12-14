@@ -2,6 +2,6 @@
   "name": "gs-handmade-payment-backend",
   "version": "1.0.0",
   "private": true,
-  "engines": { "node": ">=20" },
+  "engines": { "node": ">=22" },
   "dependencies": { "firebase-admin": "^13.0.0" }
 }
