@@ -34,7 +34,7 @@ service cloud.firestore {
         && request.resource.data.status == 'New'
         && request.resource.data.mobile is string
         && request.resource.data.mobile.matches('^[6-9][0-9]{9}$')
-        && request.resource.data.paymentMethod in ['COD', 'UPI']
+        && request.resource.data.paymentMethod == 'COD'
         && (request.resource.data.paymentMethod != 'COD' || request.resource.data.total >= 199)
         && request.resource.data.keys().hasAll([
           'customerId', 'customerEmail', 'name', 'mobile', 'address',
